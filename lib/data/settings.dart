@@ -1,0 +1,94 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../game/score.dart';
+
+class GridSize {
+  const GridSize(this.columns, this.rows);
+
+  static const standard = GridSize(4, 5);
+  static const options = [
+    GridSize(2, 3),
+    GridSize(3, 4),
+    standard,
+    GridSize(4, 6),
+    GridSize(5, 6),
+    GridSize(5, 7),
+  ];
+
+  final int columns;
+  final int rows;
+
+  int get cells => columns * rows;
+
+  @override
+  String toString() => '$columns × $rows';
+  @override
+  bool operator ==(Object other) =>
+      other is GridSize && other.columns == columns && other.rows == rows;
+  @override
+  int get hashCode => Object.hash(columns, rows);
+}
+
+/// Preferences and past scores, kept on this device only.
+class Settings extends ChangeNotifier {
+  Settings(this._preferences);
+
+  static Future<Settings> load() async =>
+      Settings(await SharedPreferences.getInstance());
+
+  static const minPhotosOptions = [1, 2, 5, 10];
+  static const cacheOptions = [250, 500, 1000, 2000];
+  static const _keptScores = 50;
+
+  final SharedPreferences _preferences;
+
+  GridSize get grid {
+    final saved = GridSize(
+      _preferences.getInt('columns') ?? GridSize.standard.columns,
+      _preferences.getInt('rows') ?? GridSize.standard.rows,
+    );
+    return GridSize.options.contains(saved) ? saved : GridSize.standard;
+  }
+
+  set grid(GridSize value) {
+    _preferences.setInt('columns', value.columns);
+    _preferences.setInt('rows', value.rows);
+    notifyListeners();
+  }
+
+  /// Faces seen in fewer pictures than this do not come up in the game.
+  int get minPhotos => _preferences.getInt('minPhotos') ?? 2;
+  set minPhotos(int value) {
+    _preferences.setInt('minPhotos', value);
+    notifyListeners();
+  }
+
+  int get cacheMegabytes => _preferences.getInt('cacheMegabytes') ?? 500;
+  set cacheMegabytes(int value) {
+    _preferences.setInt('cacheMegabytes', value);
+    notifyListeners();
+  }
+
+  /// Newest first.
+  List<Score> get scores => [
+    for (final text in _preferences.getStringList('scores') ?? const <String>[])
+      Score.fromJson(jsonDecode(text) as Map<String, dynamic>),
+  ];
+
+  void addScore(Score score) {
+    final scores = [
+      jsonEncode(score.toJson()),
+      ...?_preferences.getStringList('scores'),
+    ];
+    _preferences.setStringList('scores', scores.take(_keptScores).toList());
+    notifyListeners();
+  }
+
+  void clearScores() {
+    _preferences.remove('scores');
+    notifyListeners();
+  }
+}

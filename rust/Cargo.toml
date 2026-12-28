@@ -14,7 +14,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 default = ["flutter"]
 flutter = []
 
-# Every Ente crate must use the same revision. See tool/ente-rev.sh.
+# Every Ente crate must use the same revision.
 [dependencies]
 anyhow = "1.0.104"
 ente-accounts = { git = "https://github.com/ente-io/ente.git", rev = "2fcdf43a9eaed60101f5bfb20c4d31edc4854aba" }

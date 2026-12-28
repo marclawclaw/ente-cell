@@ -1,0 +1,73 @@
+name: Release
+
+# Publishes the version in pubspec.yaml. Start it by pushing its tag, such as
+# v0.1.0, or by hand, in which case the tag is made here.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check version and signing key
+        id: version
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          version=$(sed -nE 's/^version: *([0-9.]+)\+[0-9]+ *$/\1/p' pubspec.yaml)
+          test -n "$version" || { echo "::error::No version in pubspec.yaml"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in pubspec.yaml"; exit 1
+          fi
+          # Android refuses updates signed with another key, so never fall back to one.
+          test -n "$SIGNING_KEY" || { echo "::error::The signing secrets are missing, see the README"; exit 1; }
+          printf '%s' "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Build
+        env:
+          SIGNING_KEY_PATH: ${{ runner.temp }}/release.jks
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          flutter build apk --release --target-platform android-arm,android-arm64
+          mkdir artifacts
+          mv build/app/outputs/flutter-apk/app-release.apk "artifacts/people-game-v$VERSION.apk"
+          cd artifacts && sha256sum *.apk > SHA256SUMS
+
+      - uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+        with:
+          tag: v${{ steps.version.outputs.version }}
+          commit: ${{ github.sha }}
+          artifacts: artifacts/*
+          generateReleaseNotes: true
+          artifactErrorsFailBuild: true

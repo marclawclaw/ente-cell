@@ -4,144 +4,123 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import 'frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-            
+enum Applied {
+  saved,
 
-            
+  /// Nothing was left to do: these faces were given to somebody meanwhile, on
+  /// another device or by an earlier attempt whose answer got lost.
+  alreadySorted,
+}
 
-            enum Applied {
-                    saved,
-/// Nothing was left to do: these faces were given to somebody meanwhile, on
-/// another device or by an earlier attempt whose answer got lost.
-alreadySorted,
-                    ;
-                    
-                }
+class Change {
+  final Target target;
+  final List<String> groupIds;
 
-class Change  {
-                final Target target;
-final List<String> groupIds;
+  const Change({required this.target, required this.groupIds});
 
-                const Change({required this.target ,required this.groupIds ,});
+  @override
+  int get hashCode => target.hashCode ^ groupIds.hashCode;
 
-
-
-
-
-        @override
-        int get hashCode => target.hashCode^groupIds.hashCode;
-
-
-
-        @override
-        bool operator ==(Object other) =>
-            identical(this, other) ||
-            other is Change &&
-                runtimeType == other.runtimeType
-                && target == other.target&& groupIds == other.groupIds;
-
-            }
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Change &&
+          runtimeType == other.runtimeType &&
+          target == other.target &&
+          groupIds == other.groupIds;
+}
 
 /// Fractions of the picture's width and height.
-class FaceBounds  {
-                final double x;
-final double y;
-final double width;
-final double height;
+class FaceBounds {
+  final double x;
+  final double y;
+  final double width;
+  final double height;
 
-                const FaceBounds({required this.x ,required this.y ,required this.width ,required this.height ,});
+  const FaceBounds({
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
 
+  @override
+  int get hashCode =>
+      x.hashCode ^ y.hashCode ^ width.hashCode ^ height.hashCode;
 
-
-
-
-        @override
-        int get hashCode => x.hashCode^y.hashCode^width.hashCode^height.hashCode;
-
-
-
-        @override
-        bool operator ==(Object other) =>
-            identical(this, other) ||
-            other is FaceBounds &&
-                runtimeType == other.runtimeType
-                && x == other.x&& y == other.y&& width == other.width&& height == other.height;
-
-            }
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FaceBounds &&
+          runtimeType == other.runtimeType &&
+          x == other.x &&
+          y == other.y &&
+          width == other.width &&
+          height == other.height;
+}
 
 /// Faces that belong together but have no person yet.
-class FaceGroup  {
-                final String id;
-final BigInt faces;
-final BigInt photos;
+class FaceGroup {
+  final String id;
+  final BigInt faces;
+  final BigInt photos;
 
-                const FaceGroup({required this.id ,required this.faces ,required this.photos ,});
+  const FaceGroup({
+    required this.id,
+    required this.faces,
+    required this.photos,
+  });
 
+  @override
+  int get hashCode => id.hashCode ^ faces.hashCode ^ photos.hashCode;
 
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FaceGroup &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          faces == other.faces &&
+          photos == other.photos;
+}
 
+class PersonInfo {
+  final String id;
+  final String name;
+  final BigInt photos;
 
+  const PersonInfo({
+    required this.id,
+    required this.name,
+    required this.photos,
+  });
 
-        @override
-        int get hashCode => id.hashCode^faces.hashCode^photos.hashCode;
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ photos.hashCode;
 
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PersonInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          photos == other.photos;
+}
 
-
-        @override
-        bool operator ==(Object other) =>
-            identical(this, other) ||
-            other is FaceGroup &&
-                runtimeType == other.runtimeType
-                && id == other.id&& faces == other.faces&& photos == other.photos;
-
-            }
-
-class PersonInfo  {
-                final String id;
-final String name;
-final BigInt photos;
-
-                const PersonInfo({required this.id ,required this.name ,required this.photos ,});
-
-
-
-
-
-        @override
-        int get hashCode => id.hashCode^name.hashCode^photos.hashCode;
-
-
-
-        @override
-        bool operator ==(Object other) =>
-            identical(this, other) ||
-            other is PersonInfo &&
-                runtimeType == other.runtimeType
-                && id == other.id&& name == other.name&& photos == other.photos;
-
-            }
-
-enum SyncStage {
-                    albums,
-faceData,
-people,
-grouping,
-                    ;
-                    
-                }
+enum SyncStage { albums, faceData, people, grouping }
 
 @freezed
-                sealed class Target with _$Target  {
-                    const Target._();
+sealed class Target with _$Target {
+  const Target._();
 
-                     const factory Target.newPerson({   required String name , }) = Target_NewPerson;
- const factory Target.existingPerson({   required String id , }) = Target_ExistingPerson;
- const factory Target.ignore() = Target_Ignore;
-
-                    
-
-                    
-                }
-            
+  const factory Target.newPerson({required String name}) = Target_NewPerson;
+  const factory Target.existingPerson({required String id}) =
+      Target_ExistingPerson;
+  const factory Target.ignore() = Target_Ignore;
+}

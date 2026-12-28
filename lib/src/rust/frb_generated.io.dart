@@ -6,443 +6,659 @@
 import 'account.dart';
 import 'api/engine.dart';
 import 'api/login.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+
 import 'engine.dart';
 import 'error.dart';
 import 'frb_generated.dart';
 import 'library.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 
+abstract class PeopleGameRustApiImplPlatform
+    extends BaseApiImpl<PeopleGameRustWire> {
+  PeopleGameRustApiImplPlatform({
+    required super.handler,
+    required super.wire,
+    required super.generalizedFrbRustBinding,
+    required super.portManager,
+  });
 
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_GameEnginePtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEnginePtr;
 
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_LoginAttemptPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr;
 
-                abstract class PeopleGameRustApiImplPlatform extends BaseApiImpl<PeopleGameRustWire> {
-                  PeopleGameRustApiImplPlatform({
-                    required super.handler,
-                    required super.wire,
-                    required super.generalizedFrbRustBinding,
-                    required super.portManager,
-                  });
+  @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw);
 
-                  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_EnginePtr => wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEnginePtr;
+  @protected
+  GameEngine
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    dynamic raw,
+  );
 
-CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_LoginAttemptPtr => wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr;
+  @protected
+  LoginAttempt
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    dynamic raw,
+  );
 
-CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_LoginStartPtr => wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStartPtr;
+  @protected
+  GameEngine
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    dynamic raw,
+  );
 
+  @protected
+  LoginAttempt
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    dynamic raw,
+  );
 
+  @protected
+  GameEngine
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    dynamic raw,
+  );
 
-                  @protected AnyhowException dco_decode_AnyhowException(dynamic raw);
+  @protected
+  LoginAttempt
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    dynamic raw,
+  );
 
-@protected Engine dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(dynamic raw);
+  @protected
+  RustStreamSink<IndexEvent> dco_decode_StreamSink_index_event_Sse(dynamic raw);
 
-@protected LoginAttempt dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(dynamic raw);
+  @protected
+  RustStreamSink<SyncEvent> dco_decode_StreamSink_sync_event_Sse(dynamic raw);
 
-@protected LoginStart dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(dynamic raw);
+  @protected
+  String dco_decode_String(dynamic raw);
 
-@protected LoginStart dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(dynamic raw);
+  @protected
+  AppError dco_decode_app_error(dynamic raw);
 
-@protected Engine dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(dynamic raw);
+  @protected
+  Applied dco_decode_applied(dynamic raw);
 
-@protected LoginAttempt dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(dynamic raw);
+  @protected
+  bool dco_decode_bool(dynamic raw);
 
-@protected LoginStart dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(dynamic raw);
+  @protected
+  AppError dco_decode_box_autoadd_app_error(dynamic raw);
 
-@protected Engine dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(dynamic raw);
+  @protected
+  Change dco_decode_box_autoadd_change(dynamic raw);
 
-@protected LoginAttempt dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(dynamic raw);
+  @protected
+  double dco_decode_box_autoadd_f_64(dynamic raw);
 
-@protected LoginStart dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(dynamic raw);
+  @protected
+  NextStep dco_decode_box_autoadd_next_step(dynamic raw);
 
-@protected RustStreamSink<IndexEvent> dco_decode_StreamSink_index_event_Sse(dynamic raw);
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
-@protected RustStreamSink<SyncEvent> dco_decode_StreamSink_sync_event_Sse(dynamic raw);
+  @protected
+  Change dco_decode_change(dynamic raw);
 
-@protected String dco_decode_String(dynamic raw);
+  @protected
+  EngineStatus dco_decode_engine_status(dynamic raw);
 
-@protected AppError dco_decode_app_error(dynamic raw);
+  @protected
+  ErrorKind dco_decode_error_kind(dynamic raw);
 
-@protected Applied dco_decode_applied(dynamic raw);
+  @protected
+  double dco_decode_f_32(dynamic raw);
 
-@protected bool dco_decode_bool(dynamic raw);
+  @protected
+  double dco_decode_f_64(dynamic raw);
 
-@protected AppError dco_decode_box_autoadd_app_error(dynamic raw);
+  @protected
+  FaceBounds dco_decode_face_bounds(dynamic raw);
 
-@protected Change dco_decode_box_autoadd_change(dynamic raw);
+  @protected
+  FaceGroup dco_decode_face_group(dynamic raw);
 
-@protected double dco_decode_box_autoadd_f_64(dynamic raw);
+  @protected
+  int dco_decode_i_32(dynamic raw);
 
-@protected NextStep dco_decode_box_autoadd_next_step(dynamic raw);
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
 
-@protected BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+  @protected
+  IndexEvent dco_decode_index_event(dynamic raw);
 
-@protected Change dco_decode_change(dynamic raw);
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
 
-@protected EngineStatus dco_decode_engine_status(dynamic raw);
+  @protected
+  List<FaceBounds> dco_decode_list_face_bounds(dynamic raw);
 
-@protected ErrorKind dco_decode_error_kind(dynamic raw);
+  @protected
+  List<FaceGroup> dco_decode_list_face_group(dynamic raw);
 
-@protected double dco_decode_f_32(dynamic raw);
+  @protected
+  List<PersonInfo> dco_decode_list_person_info(dynamic raw);
 
-@protected double dco_decode_f_64(dynamic raw);
+  @protected
+  List<Photo> dco_decode_list_photo(dynamic raw);
 
-@protected FaceBounds dco_decode_face_bounds(dynamic raw);
+  @protected
+  Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
-@protected FaceGroup dco_decode_face_group(dynamic raw);
+  @protected
+  MediaKind dco_decode_media_kind(dynamic raw);
 
-@protected GroupPhoto dco_decode_group_photo(dynamic raw);
+  @protected
+  NextStep dco_decode_next_step(dynamic raw);
 
-@protected int dco_decode_i_32(dynamic raw);
+  @protected
+  String? dco_decode_opt_String(dynamic raw);
 
-@protected PlatformInt64 dco_decode_i_64(dynamic raw);
+  @protected
+  double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
-@protected IndexEvent dco_decode_index_event(dynamic raw);
+  @protected
+  NextStep? dco_decode_opt_box_autoadd_next_step(dynamic raw);
 
-@protected List<String> dco_decode_list_String(dynamic raw);
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
-@protected List<FaceBounds> dco_decode_list_face_bounds(dynamic raw);
+  @protected
+  PersonInfo dco_decode_person_info(dynamic raw);
 
-@protected List<FaceGroup> dco_decode_list_face_group(dynamic raw);
+  @protected
+  Photo dco_decode_photo(dynamic raw);
 
-@protected List<GroupPhoto> dco_decode_list_group_photo(dynamic raw);
+  @protected
+  SyncEvent dco_decode_sync_event(dynamic raw);
 
-@protected List<PersonInfo> dco_decode_list_person_info(dynamic raw);
+  @protected
+  SyncStage dco_decode_sync_stage(dynamic raw);
 
-@protected Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+  @protected
+  Target dco_decode_target(dynamic raw);
 
-@protected MediaKind dco_decode_media_kind(dynamic raw);
+  @protected
+  int dco_decode_u_32(dynamic raw);
 
-@protected NextStep dco_decode_next_step(dynamic raw);
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
-@protected String? dco_decode_opt_String(dynamic raw);
+  @protected
+  int dco_decode_u_8(dynamic raw);
 
-@protected double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+  @protected
+  void dco_decode_unit(dynamic raw);
 
-@protected NextStep? dco_decode_opt_box_autoadd_next_step(dynamic raw);
+  @protected
+  BigInt dco_decode_usize(dynamic raw);
 
-@protected BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+  @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
-@protected PersonInfo dco_decode_person_info(dynamic raw);
+  @protected
+  GameEngine
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    SseDeserializer deserializer,
+  );
 
-@protected SyncEvent dco_decode_sync_event(dynamic raw);
+  @protected
+  LoginAttempt
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    SseDeserializer deserializer,
+  );
 
-@protected SyncStage dco_decode_sync_stage(dynamic raw);
+  @protected
+  GameEngine
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    SseDeserializer deserializer,
+  );
 
-@protected Target dco_decode_target(dynamic raw);
+  @protected
+  LoginAttempt
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    SseDeserializer deserializer,
+  );
 
-@protected int dco_decode_u_32(dynamic raw);
+  @protected
+  GameEngine
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    SseDeserializer deserializer,
+  );
 
-@protected BigInt dco_decode_u_64(dynamic raw);
+  @protected
+  LoginAttempt
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    SseDeserializer deserializer,
+  );
 
-@protected int dco_decode_u_8(dynamic raw);
+  @protected
+  RustStreamSink<IndexEvent> sse_decode_StreamSink_index_event_Sse(
+    SseDeserializer deserializer,
+  );
 
-@protected void dco_decode_unit(dynamic raw);
+  @protected
+  RustStreamSink<SyncEvent> sse_decode_StreamSink_sync_event_Sse(
+    SseDeserializer deserializer,
+  );
 
-@protected BigInt dco_decode_usize(dynamic raw);
+  @protected
+  String sse_decode_String(SseDeserializer deserializer);
 
-@protected AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+  @protected
+  AppError sse_decode_app_error(SseDeserializer deserializer);
 
-@protected Engine sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(SseDeserializer deserializer);
+  @protected
+  Applied sse_decode_applied(SseDeserializer deserializer);
 
-@protected LoginAttempt sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(SseDeserializer deserializer);
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer);
 
-@protected LoginStart sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(SseDeserializer deserializer);
+  @protected
+  AppError sse_decode_box_autoadd_app_error(SseDeserializer deserializer);
 
-@protected LoginStart sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(SseDeserializer deserializer);
+  @protected
+  Change sse_decode_box_autoadd_change(SseDeserializer deserializer);
 
-@protected Engine sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(SseDeserializer deserializer);
+  @protected
+  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
-@protected LoginAttempt sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(SseDeserializer deserializer);
+  @protected
+  NextStep sse_decode_box_autoadd_next_step(SseDeserializer deserializer);
 
-@protected LoginStart sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(SseDeserializer deserializer);
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
-@protected Engine sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(SseDeserializer deserializer);
+  @protected
+  Change sse_decode_change(SseDeserializer deserializer);
 
-@protected LoginAttempt sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(SseDeserializer deserializer);
+  @protected
+  EngineStatus sse_decode_engine_status(SseDeserializer deserializer);
 
-@protected LoginStart sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(SseDeserializer deserializer);
+  @protected
+  ErrorKind sse_decode_error_kind(SseDeserializer deserializer);
 
-@protected RustStreamSink<IndexEvent> sse_decode_StreamSink_index_event_Sse(SseDeserializer deserializer);
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
 
-@protected RustStreamSink<SyncEvent> sse_decode_StreamSink_sync_event_Sse(SseDeserializer deserializer);
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
 
-@protected String sse_decode_String(SseDeserializer deserializer);
+  @protected
+  FaceBounds sse_decode_face_bounds(SseDeserializer deserializer);
 
-@protected AppError sse_decode_app_error(SseDeserializer deserializer);
+  @protected
+  FaceGroup sse_decode_face_group(SseDeserializer deserializer);
 
-@protected Applied sse_decode_applied(SseDeserializer deserializer);
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
 
-@protected bool sse_decode_bool(SseDeserializer deserializer);
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
-@protected AppError sse_decode_box_autoadd_app_error(SseDeserializer deserializer);
+  @protected
+  IndexEvent sse_decode_index_event(SseDeserializer deserializer);
 
-@protected Change sse_decode_box_autoadd_change(SseDeserializer deserializer);
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
 
-@protected double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
+  @protected
+  List<FaceBounds> sse_decode_list_face_bounds(SseDeserializer deserializer);
 
-@protected NextStep sse_decode_box_autoadd_next_step(SseDeserializer deserializer);
+  @protected
+  List<FaceGroup> sse_decode_list_face_group(SseDeserializer deserializer);
 
-@protected BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+  @protected
+  List<PersonInfo> sse_decode_list_person_info(SseDeserializer deserializer);
 
-@protected Change sse_decode_change(SseDeserializer deserializer);
+  @protected
+  List<Photo> sse_decode_list_photo(SseDeserializer deserializer);
 
-@protected EngineStatus sse_decode_engine_status(SseDeserializer deserializer);
+  @protected
+  Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
-@protected ErrorKind sse_decode_error_kind(SseDeserializer deserializer);
+  @protected
+  MediaKind sse_decode_media_kind(SseDeserializer deserializer);
 
-@protected double sse_decode_f_32(SseDeserializer deserializer);
+  @protected
+  NextStep sse_decode_next_step(SseDeserializer deserializer);
 
-@protected double sse_decode_f_64(SseDeserializer deserializer);
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
 
-@protected FaceBounds sse_decode_face_bounds(SseDeserializer deserializer);
+  @protected
+  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
-@protected FaceGroup sse_decode_face_group(SseDeserializer deserializer);
+  @protected
+  NextStep? sse_decode_opt_box_autoadd_next_step(SseDeserializer deserializer);
 
-@protected GroupPhoto sse_decode_group_photo(SseDeserializer deserializer);
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
-@protected int sse_decode_i_32(SseDeserializer deserializer);
+  @protected
+  PersonInfo sse_decode_person_info(SseDeserializer deserializer);
 
-@protected PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+  @protected
+  Photo sse_decode_photo(SseDeserializer deserializer);
 
-@protected IndexEvent sse_decode_index_event(SseDeserializer deserializer);
+  @protected
+  SyncEvent sse_decode_sync_event(SseDeserializer deserializer);
 
-@protected List<String> sse_decode_list_String(SseDeserializer deserializer);
+  @protected
+  SyncStage sse_decode_sync_stage(SseDeserializer deserializer);
 
-@protected List<FaceBounds> sse_decode_list_face_bounds(SseDeserializer deserializer);
+  @protected
+  Target sse_decode_target(SseDeserializer deserializer);
 
-@protected List<FaceGroup> sse_decode_list_face_group(SseDeserializer deserializer);
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
 
-@protected List<GroupPhoto> sse_decode_list_group_photo(SseDeserializer deserializer);
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
-@protected List<PersonInfo> sse_decode_list_person_info(SseDeserializer deserializer);
+  @protected
+  int sse_decode_u_8(SseDeserializer deserializer);
 
-@protected Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+  @protected
+  void sse_decode_unit(SseDeserializer deserializer);
 
-@protected MediaKind sse_decode_media_kind(SseDeserializer deserializer);
+  @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer);
 
-@protected NextStep sse_decode_next_step(SseDeserializer deserializer);
+  @protected
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  );
 
-@protected String? sse_decode_opt_String(SseDeserializer deserializer);
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    GameEngine self,
+    SseSerializer serializer,
+  );
 
-@protected double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    LoginAttempt self,
+    SseSerializer serializer,
+  );
 
-@protected NextStep? sse_decode_opt_box_autoadd_next_step(SseDeserializer deserializer);
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    GameEngine self,
+    SseSerializer serializer,
+  );
 
-@protected BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    LoginAttempt self,
+    SseSerializer serializer,
+  );
 
-@protected PersonInfo sse_decode_person_info(SseDeserializer deserializer);
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    GameEngine self,
+    SseSerializer serializer,
+  );
 
-@protected SyncEvent sse_decode_sync_event(SseDeserializer deserializer);
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    LoginAttempt self,
+    SseSerializer serializer,
+  );
 
-@protected SyncStage sse_decode_sync_stage(SseDeserializer deserializer);
+  @protected
+  void sse_encode_StreamSink_index_event_Sse(
+    RustStreamSink<IndexEvent> self,
+    SseSerializer serializer,
+  );
 
-@protected Target sse_decode_target(SseDeserializer deserializer);
+  @protected
+  void sse_encode_StreamSink_sync_event_Sse(
+    RustStreamSink<SyncEvent> self,
+    SseSerializer serializer,
+  );
 
-@protected int sse_decode_u_32(SseDeserializer deserializer);
+  @protected
+  void sse_encode_String(String self, SseSerializer serializer);
 
-@protected BigInt sse_decode_u_64(SseDeserializer deserializer);
+  @protected
+  void sse_encode_app_error(AppError self, SseSerializer serializer);
 
-@protected int sse_decode_u_8(SseDeserializer deserializer);
+  @protected
+  void sse_encode_applied(Applied self, SseSerializer serializer);
 
-@protected void sse_decode_unit(SseDeserializer deserializer);
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer);
 
-@protected BigInt sse_decode_usize(SseDeserializer deserializer);
+  @protected
+  void sse_encode_box_autoadd_app_error(
+    AppError self,
+    SseSerializer serializer,
+  );
 
-@protected void sse_encode_AnyhowException(AnyhowException self, SseSerializer serializer);
+  @protected
+  void sse_encode_box_autoadd_change(Change self, SseSerializer serializer);
 
-@protected void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(Engine self, SseSerializer serializer);
+  @protected
+  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
-@protected void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(LoginAttempt self, SseSerializer serializer);
+  @protected
+  void sse_encode_box_autoadd_next_step(
+    NextStep self,
+    SseSerializer serializer,
+  );
 
-@protected void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(LoginStart self, SseSerializer serializer);
+  @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
-@protected void sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(LoginStart self, SseSerializer serializer);
+  @protected
+  void sse_encode_change(Change self, SseSerializer serializer);
 
-@protected void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(Engine self, SseSerializer serializer);
+  @protected
+  void sse_encode_engine_status(EngineStatus self, SseSerializer serializer);
 
-@protected void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(LoginAttempt self, SseSerializer serializer);
+  @protected
+  void sse_encode_error_kind(ErrorKind self, SseSerializer serializer);
 
-@protected void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(LoginStart self, SseSerializer serializer);
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
 
-@protected void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(Engine self, SseSerializer serializer);
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
 
-@protected void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(LoginAttempt self, SseSerializer serializer);
+  @protected
+  void sse_encode_face_bounds(FaceBounds self, SseSerializer serializer);
 
-@protected void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(LoginStart self, SseSerializer serializer);
+  @protected
+  void sse_encode_face_group(FaceGroup self, SseSerializer serializer);
 
-@protected void sse_encode_StreamSink_index_event_Sse(RustStreamSink<IndexEvent> self, SseSerializer serializer);
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
 
-@protected void sse_encode_StreamSink_sync_event_Sse(RustStreamSink<SyncEvent> self, SseSerializer serializer);
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
-@protected void sse_encode_String(String self, SseSerializer serializer);
+  @protected
+  void sse_encode_index_event(IndexEvent self, SseSerializer serializer);
 
-@protected void sse_encode_app_error(AppError self, SseSerializer serializer);
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
-@protected void sse_encode_applied(Applied self, SseSerializer serializer);
+  @protected
+  void sse_encode_list_face_bounds(
+    List<FaceBounds> self,
+    SseSerializer serializer,
+  );
 
-@protected void sse_encode_bool(bool self, SseSerializer serializer);
+  @protected
+  void sse_encode_list_face_group(
+    List<FaceGroup> self,
+    SseSerializer serializer,
+  );
 
-@protected void sse_encode_box_autoadd_app_error(AppError self, SseSerializer serializer);
+  @protected
+  void sse_encode_list_person_info(
+    List<PersonInfo> self,
+    SseSerializer serializer,
+  );
 
-@protected void sse_encode_box_autoadd_change(Change self, SseSerializer serializer);
+  @protected
+  void sse_encode_list_photo(List<Photo> self, SseSerializer serializer);
 
-@protected void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+  @protected
+  void sse_encode_list_prim_u_8_strict(
+    Uint8List self,
+    SseSerializer serializer,
+  );
 
-@protected void sse_encode_box_autoadd_next_step(NextStep self, SseSerializer serializer);
+  @protected
+  void sse_encode_media_kind(MediaKind self, SseSerializer serializer);
 
-@protected void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+  @protected
+  void sse_encode_next_step(NextStep self, SseSerializer serializer);
 
-@protected void sse_encode_change(Change self, SseSerializer serializer);
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
 
-@protected void sse_encode_engine_status(EngineStatus self, SseSerializer serializer);
+  @protected
+  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
-@protected void sse_encode_error_kind(ErrorKind self, SseSerializer serializer);
+  @protected
+  void sse_encode_opt_box_autoadd_next_step(
+    NextStep? self,
+    SseSerializer serializer,
+  );
 
-@protected void sse_encode_f_32(double self, SseSerializer serializer);
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
-@protected void sse_encode_f_64(double self, SseSerializer serializer);
+  @protected
+  void sse_encode_person_info(PersonInfo self, SseSerializer serializer);
 
-@protected void sse_encode_face_bounds(FaceBounds self, SseSerializer serializer);
+  @protected
+  void sse_encode_photo(Photo self, SseSerializer serializer);
 
-@protected void sse_encode_face_group(FaceGroup self, SseSerializer serializer);
+  @protected
+  void sse_encode_sync_event(SyncEvent self, SseSerializer serializer);
 
-@protected void sse_encode_group_photo(GroupPhoto self, SseSerializer serializer);
+  @protected
+  void sse_encode_sync_stage(SyncStage self, SseSerializer serializer);
 
-@protected void sse_encode_i_32(int self, SseSerializer serializer);
+  @protected
+  void sse_encode_target(Target self, SseSerializer serializer);
 
-@protected void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
 
-@protected void sse_encode_index_event(IndexEvent self, SseSerializer serializer);
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
 
-@protected void sse_encode_list_String(List<String> self, SseSerializer serializer);
+  @protected
+  void sse_encode_u_8(int self, SseSerializer serializer);
 
-@protected void sse_encode_list_face_bounds(List<FaceBounds> self, SseSerializer serializer);
+  @protected
+  void sse_encode_unit(void self, SseSerializer serializer);
 
-@protected void sse_encode_list_face_group(List<FaceGroup> self, SseSerializer serializer);
-
-@protected void sse_encode_list_group_photo(List<GroupPhoto> self, SseSerializer serializer);
-
-@protected void sse_encode_list_person_info(List<PersonInfo> self, SseSerializer serializer);
-
-@protected void sse_encode_list_prim_u_8_strict(Uint8List self, SseSerializer serializer);
-
-@protected void sse_encode_media_kind(MediaKind self, SseSerializer serializer);
-
-@protected void sse_encode_next_step(NextStep self, SseSerializer serializer);
-
-@protected void sse_encode_opt_String(String? self, SseSerializer serializer);
-
-@protected void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
-
-@protected void sse_encode_opt_box_autoadd_next_step(NextStep? self, SseSerializer serializer);
-
-@protected void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
-
-@protected void sse_encode_person_info(PersonInfo self, SseSerializer serializer);
-
-@protected void sse_encode_sync_event(SyncEvent self, SseSerializer serializer);
-
-@protected void sse_encode_sync_stage(SyncStage self, SseSerializer serializer);
-
-@protected void sse_encode_target(Target self, SseSerializer serializer);
-
-@protected void sse_encode_u_32(int self, SseSerializer serializer);
-
-@protected void sse_encode_u_64(BigInt self, SseSerializer serializer);
-
-@protected void sse_encode_u_8(int self, SseSerializer serializer);
-
-@protected void sse_encode_unit(void self, SseSerializer serializer);
-
-@protected void sse_encode_usize(BigInt self, SseSerializer serializer);
-                }
-                
-
+  @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer);
+}
 
 // Section: wire_class
 
+class PeopleGameRustWire implements BaseWire {
+  factory PeopleGameRustWire.fromExternalLibrary(ExternalLibrary lib) =>
+      PeopleGameRustWire(lib.ffiDynamicLibrary);
 
-        class PeopleGameRustWire implements BaseWire {
+  /// Holds the symbol lookup function.
+  final ffi.Pointer<T> Function<T extends ffi.NativeType>(String symbolName)
+  _lookup;
 
-            factory PeopleGameRustWire.fromExternalLibrary(ExternalLibrary lib) =>
-              PeopleGameRustWire(lib.ffiDynamicLibrary);
-        
-            /// Holds the symbol lookup function.
-            final ffi.Pointer<T> Function<T extends ffi.NativeType>(String symbolName)
-                _lookup;
-  
-            /// The symbols are looked up in [dynamicLibrary].
-            PeopleGameRustWire(ffi.DynamicLibrary dynamicLibrary)
-                : _lookup = dynamicLibrary.lookup;
+  /// The symbols are looked up in [dynamicLibrary].
+  PeopleGameRustWire(ffi.DynamicLibrary dynamicLibrary)
+    : _lookup = dynamicLibrary.lookup;
 
-            
-            void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(
-              ffi.Pointer<ffi.Void> ptr,
-            ) {
-              return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(
-                ptr,
-              );
-            }
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+      ptr,
+    );
+  }
 
-            late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEnginePtr = _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>('frbgen_people_game_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine');
-            late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine = _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEnginePtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-            
-            void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(
-              ffi.Pointer<ffi.Void> ptr,
-            ) {
-              return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(
-                ptr,
-              );
-            }
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEnginePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_people_game_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEnginePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
-            late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEnginePtr = _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>('frbgen_people_game_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine');
-            late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine = _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEnginePtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-            
-            void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
-              ffi.Pointer<ffi.Void> ptr,
-            ) {
-              return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
-                ptr,
-              );
-            }
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+      ptr,
+    );
+  }
 
-            late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr = _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>('frbgen_people_game_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt');
-            late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt = _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-            
-            void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
-              ffi.Pointer<ffi.Void> ptr,
-            ) {
-              return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
-                ptr,
-              );
-            }
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEnginePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_people_game_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEnginePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
-            late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr = _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>('frbgen_people_game_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt');
-            late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt = _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-            
-            void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(
-              ffi.Pointer<ffi.Void> ptr,
-            ) {
-              return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(
-                ptr,
-              );
-            }
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+      ptr,
+    );
+  }
 
-            late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStartPtr = _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>('frbgen_people_game_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart');
-            late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart = _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStartPtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-            
-            void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(
-              ffi.Pointer<ffi.Void> ptr,
-            ) {
-              return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart(
-                ptr,
-              );
-            }
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_people_game_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
-            late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStartPtr = _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>('frbgen_people_game_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart');
-            late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStart = _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginStartPtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-            
-        }
-        
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_people_game_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttempt =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginAttemptPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+}

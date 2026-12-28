@@ -33,7 +33,7 @@ impl std::fmt::Display for AppError {
 
 /// Raised by our own code when face recognition is switched off.
 #[derive(Debug)]
-pub struct ConsentRequired;
+pub struct ConsentRequired {}
 
 impl std::fmt::Display for ConsentRequired {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

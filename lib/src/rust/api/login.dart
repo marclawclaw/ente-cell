@@ -6,54 +6,29 @@
 import '../account.dart';
 import '../error.dart';
 import '../frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// `server` is empty for Ente's cloud, or the address of a self hosted server.
+Future<LoginAttempt> startLogin({
+  required String server,
+  required String email,
+}) => PeopleGameRust.instance.api.crateApiLoginStartLogin(
+  server: server,
+  email: email,
+);
 
-            
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginAttempt>>
+abstract class LoginAttempt implements RustOpaqueInterface {
+  Future<NextStep?> checkPasskey();
 
-            /// `server` is empty for Ente's cloud, or the address of a self hosted server.
-Future<LoginStart>  startLogin({required String server , required String email }) => PeopleGameRust.instance.api.crateApiLoginStartLogin(server: server, email: email);
+  NextStep firstStep();
 
-            
-                // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginAttempt>>
-                abstract class LoginAttempt implements RustOpaqueInterface {
-                     Future<NextStep?>  checkPasskey();
+  Future<String> passkeyUrl();
 
+  Future<void> resendCode();
 
- Future<String>  passkeyUrl();
+  Future<NextStep> submitCode({required String code});
 
-
- Future<void>  resendCode();
-
-
- Future<NextStep>  submitCode({required String code });
-
-
- Future<NextStep>  submitPassword({required String password });
-
-
-
-                    
-                }
-                
-
-
-                // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginStart>>
-                abstract class LoginStart implements RustOpaqueInterface {
-                     LoginAttempt get attempt;
-
-
- NextStep get step;
-
-
-  set attempt(LoginAttempt attempt);
-
-
-  set step(NextStep step);
-
-
-
-                    
-                }
-                
-            
+  Future<NextStep> submitPassword({required String password});
+}

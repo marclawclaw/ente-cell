@@ -7,179 +7,205 @@ import '../engine.dart';
 import '../error.dart';
 import '../frb_generated.dart';
 import '../library.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-            // These functions are ignored because they are not marked as `pub`: `read`, `text`
-
-
-            
-
-            
-                // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Engine>>
-                abstract class Engine implements RustOpaqueInterface {
-                     Future<Applied>  apply({required Change change });
-
-
- void  cancelIndexing();
-
-
- Future<void>  clearPictures();
-
-
- Future<bool>  consent();
-
-
- Future<void>  deleteModels();
-
-
- String  email();
-
-
- Future<void>  giveConsent();
-
-
-/// Path of a JPEG showing the clearest face of a group.
- Future<String>  groupFace({required String groupId });
-
-
- Future<List<GroupPhoto>>  groupPhotos({required List<String> groupIds });
-
-
- Future<List<FaceGroup>>  groups({required int minPhotos });
-
-
- Stream<IndexEvent>  index();
-
-
- Future<void>  logout();
-
-
-static Future<Engine>  open({required String account , required String dataDirectory , required String cacheDirectory })=>PeopleGameRust.instance.api.crateApiEngineEngineOpen(account: account, dataDirectory: dataDirectory, cacheDirectory: cacheDirectory);
-
-
- Future<List<PersonInfo>>  people();
-
-
- Future<String>  personFace({required String personId });
-
-
- Future<String>  photo({required PlatformInt64 fileId });
-
-
- Future<void>  prunePictures({required BigInt limitBytes });
-
-
- Future<void>  regroup();
-
-
- Future<void>  resetFaceData();
-
-
- Future<EngineStatus>  status();
-
-
- Stream<SyncEvent>  sync_();
-
-
- Future<String>  thumbnail({required PlatformInt64 fileId });
-
-
-
-                    
-                }
-                
-
-class EngineStatus  {
-                final int files;
-final int filesWithFaceData;
-final int filesMissingFaceData;
-final int filesToDownload;
-final int filesFailed;
-final int unsortedGroups;
-final int people;
-final int ignored;
-final bool modelsReady;
-final BigInt pictureCacheBytes;
-final BigInt faceDataBytes;
-final BigInt modelBytes;
-
-                const EngineStatus({required this.files ,required this.filesWithFaceData ,required this.filesMissingFaceData ,required this.filesToDownload ,required this.filesFailed ,required this.unsortedGroups ,required this.people ,required this.ignored ,required this.modelsReady ,required this.pictureCacheBytes ,required this.faceDataBytes ,required this.modelBytes ,});
-
-
-
-
-
-        @override
-        int get hashCode => files.hashCode^filesWithFaceData.hashCode^filesMissingFaceData.hashCode^filesToDownload.hashCode^filesFailed.hashCode^unsortedGroups.hashCode^people.hashCode^ignored.hashCode^modelsReady.hashCode^pictureCacheBytes.hashCode^faceDataBytes.hashCode^modelBytes.hashCode;
-
-
-
-        @override
-        bool operator ==(Object other) =>
-            identical(this, other) ||
-            other is EngineStatus &&
-                runtimeType == other.runtimeType
-                && files == other.files&& filesWithFaceData == other.filesWithFaceData&& filesMissingFaceData == other.filesMissingFaceData&& filesToDownload == other.filesToDownload&& filesFailed == other.filesFailed&& unsortedGroups == other.unsortedGroups&& people == other.people&& ignored == other.ignored&& modelsReady == other.modelsReady&& pictureCacheBytes == other.pictureCacheBytes&& faceDataBytes == other.faceDataBytes&& modelBytes == other.modelBytes;
-
-            }
-
-class GroupPhoto  {
-                final PlatformInt64 fileId;
-final String name;
-final MediaKind kind;
-final PlatformInt64 takenAtMicros;
-final String? caption;
-final double? latitude;
-final double? longitude;
-final List<String> albums;
-final List<FaceBounds> faces;
-
-                const GroupPhoto({required this.fileId ,required this.name ,required this.kind ,required this.takenAtMicros ,this.caption ,this.latitude ,this.longitude ,required this.albums ,required this.faces ,});
-
-
-
-
-
-        @override
-        int get hashCode => fileId.hashCode^name.hashCode^kind.hashCode^takenAtMicros.hashCode^caption.hashCode^latitude.hashCode^longitude.hashCode^albums.hashCode^faces.hashCode;
-
-
-
-        @override
-        bool operator ==(Object other) =>
-            identical(this, other) ||
-            other is GroupPhoto &&
-                runtimeType == other.runtimeType
-                && fileId == other.fileId&& name == other.name&& kind == other.kind&& takenAtMicros == other.takenAtMicros&& caption == other.caption&& latitude == other.latitude&& longitude == other.longitude&& albums == other.albums&& faces == other.faces;
-
-            }
+// These functions are ignored because they are not marked as `pub`: `read`, `text`
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameEngine>>
+abstract class GameEngine implements RustOpaqueInterface {
+  Future<Applied> apply({required Change change});
+
+  void cancelIndexing();
+
+  Future<void> clearPictures();
+
+  Future<bool> consent();
+
+  Future<void> deleteModels();
+
+  String email();
+
+  Future<void> giveConsent();
+
+  /// Path of a JPEG showing the clearest face of a group.
+  Future<String> groupFace({required String groupId});
+
+  Future<List<Photo>> groupPhotos({required List<String> groupIds});
+
+  Future<List<FaceGroup>> groups({required int minPhotos});
+
+  Stream<IndexEvent> index();
+
+  Future<void> logout();
+
+  static Future<GameEngine> open({
+    required String account,
+    required String dataDirectory,
+    required String cacheDirectory,
+  }) => PeopleGameRust.instance.api.crateApiEngineGameEngineOpen(
+    account: account,
+    dataDirectory: dataDirectory,
+    cacheDirectory: cacheDirectory,
+  );
+
+  Future<List<PersonInfo>> people();
+
+  Future<String> personFace({required String personId});
+
+  Future<String> photo({required PlatformInt64 fileId});
+
+  Future<void> prunePictures({required BigInt limitBytes});
+
+  Future<void> regroup();
+
+  Future<void> resetFaceData();
+
+  Future<EngineStatus> status();
+
+  Stream<SyncEvent> sync_();
+
+  Future<String> thumbnail({required PlatformInt64 fileId});
+}
+
+class EngineStatus {
+  final int files;
+  final int filesWithFaceData;
+  final int filesMissingFaceData;
+  final int filesToDownload;
+  final int filesFailed;
+  final int unsortedGroups;
+  final int people;
+  final int ignored;
+  final bool modelsReady;
+  final BigInt pictureCacheBytes;
+  final BigInt faceDataBytes;
+  final BigInt modelBytes;
+
+  const EngineStatus({
+    required this.files,
+    required this.filesWithFaceData,
+    required this.filesMissingFaceData,
+    required this.filesToDownload,
+    required this.filesFailed,
+    required this.unsortedGroups,
+    required this.people,
+    required this.ignored,
+    required this.modelsReady,
+    required this.pictureCacheBytes,
+    required this.faceDataBytes,
+    required this.modelBytes,
+  });
+
+  @override
+  int get hashCode =>
+      files.hashCode ^
+      filesWithFaceData.hashCode ^
+      filesMissingFaceData.hashCode ^
+      filesToDownload.hashCode ^
+      filesFailed.hashCode ^
+      unsortedGroups.hashCode ^
+      people.hashCode ^
+      ignored.hashCode ^
+      modelsReady.hashCode ^
+      pictureCacheBytes.hashCode ^
+      faceDataBytes.hashCode ^
+      modelBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EngineStatus &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          filesWithFaceData == other.filesWithFaceData &&
+          filesMissingFaceData == other.filesMissingFaceData &&
+          filesToDownload == other.filesToDownload &&
+          filesFailed == other.filesFailed &&
+          unsortedGroups == other.unsortedGroups &&
+          people == other.people &&
+          ignored == other.ignored &&
+          modelsReady == other.modelsReady &&
+          pictureCacheBytes == other.pictureCacheBytes &&
+          faceDataBytes == other.faceDataBytes &&
+          modelBytes == other.modelBytes;
+}
 
 @freezed
-                sealed class IndexEvent with _$IndexEvent  {
-                    const IndexEvent._();
+sealed class IndexEvent with _$IndexEvent {
+  const IndexEvent._();
 
-                     const factory IndexEvent.models({   required BigInt downloaded ,  BigInt? total , }) = IndexEvent_Models;
- const factory IndexEvent.files({   required int done ,  required int total , }) = IndexEvent_Files;
- const factory IndexEvent.done({   required int processed , }) = IndexEvent_Done;
- const factory IndexEvent.failed({   required AppError error , }) = IndexEvent_Failed;
+  const factory IndexEvent.models({required BigInt downloaded, BigInt? total}) =
+      IndexEvent_Models;
+  const factory IndexEvent.files({required int done, required int total}) =
+      IndexEvent_Files;
+  const factory IndexEvent.done({required int processed}) = IndexEvent_Done;
+  const factory IndexEvent.failed({required AppError error}) =
+      IndexEvent_Failed;
+}
 
-                    
+class Photo {
+  final PlatformInt64 fileId;
+  final String name;
+  final MediaKind kind;
+  final PlatformInt64 takenAtMicros;
+  final String? caption;
+  final double? latitude;
+  final double? longitude;
+  final List<String> albums;
+  final List<FaceBounds> faces;
 
-                    
-                }
+  const Photo({
+    required this.fileId,
+    required this.name,
+    required this.kind,
+    required this.takenAtMicros,
+    this.caption,
+    this.latitude,
+    this.longitude,
+    required this.albums,
+    required this.faces,
+  });
+
+  @override
+  int get hashCode =>
+      fileId.hashCode ^
+      name.hashCode ^
+      kind.hashCode ^
+      takenAtMicros.hashCode ^
+      caption.hashCode ^
+      latitude.hashCode ^
+      longitude.hashCode ^
+      albums.hashCode ^
+      faces.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Photo &&
+          runtimeType == other.runtimeType &&
+          fileId == other.fileId &&
+          name == other.name &&
+          kind == other.kind &&
+          takenAtMicros == other.takenAtMicros &&
+          caption == other.caption &&
+          latitude == other.latitude &&
+          longitude == other.longitude &&
+          albums == other.albums &&
+          faces == other.faces;
+}
 
 @freezed
-                sealed class SyncEvent with _$SyncEvent  {
-                    const SyncEvent._();
+sealed class SyncEvent with _$SyncEvent {
+  const SyncEvent._();
 
-                     const factory SyncEvent.progress({   required SyncStage stage ,  required int done ,  required int total , }) = SyncEvent_Progress;
- const factory SyncEvent.done() = SyncEvent_Done;
- const factory SyncEvent.failed({   required AppError error , }) = SyncEvent_Failed;
-
-                    
-
-                    
-                }
-            
+  const factory SyncEvent.progress({
+    required SyncStage stage,
+    required int done,
+    required int total,
+  }) = SyncEvent_Progress;
+  const factory SyncEvent.done() = SyncEvent_Done;
+  const factory SyncEvent.failed({required AppError error}) = SyncEvent_Failed;
+}

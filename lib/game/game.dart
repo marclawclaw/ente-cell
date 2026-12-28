@@ -39,7 +39,14 @@ class Cell {
 enum MoveKind { merge, skip, ignore }
 
 class _Move {
-  _Move(this.kind, this.from, this.moved, this.drawn, {this.onto, this.ontoBefore});
+  _Move(
+    this.kind,
+    this.from,
+    this.moved,
+    this.drawn, {
+    this.onto,
+    this.ontoBefore,
+  });
 
   final MoveKind kind;
   final int from;
@@ -127,11 +134,24 @@ class Game {
   Cell? _at(int index) =>
       index >= 0 && index < _cells.length ? _cells[index] : null;
 
-  void _refill(MoveKind kind, int from, Cell moved, {int? onto, Cell? ontoBefore}) {
+  void _refill(
+    MoveKind kind,
+    int from,
+    Cell moved, {
+    int? onto,
+    Cell? ontoBefore,
+  }) {
     final drawn = _draw();
     _cells[from] = drawn;
     _moves.add(
-      _Move(kind, from, moved, drawn?.shown, onto: onto, ontoBefore: ontoBefore),
+      _Move(
+        kind,
+        from,
+        moved,
+        drawn?.shown,
+        onto: onto,
+        ontoBefore: ontoBefore,
+      ),
     );
   }
 

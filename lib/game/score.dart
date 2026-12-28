@@ -15,7 +15,11 @@ class Score {
     required this.decisions,
   });
 
-  factory Score.of(Review review, Iterable<PlannedChange> saved, Duration played) {
+  factory Score.of(
+    Review review,
+    Iterable<PlannedChange> saved,
+    Duration played,
+  ) {
     var facesSorted = 0, photos = 0, people = 0, newPeople = 0, ignored = 0;
     for (final change in saved) {
       if (change.decision is IgnoreCell) {

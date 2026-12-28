@@ -9,7 +9,7 @@ enum GameLength {
   final Duration? limit;
 }
 
-/// Counts playing time. Looking at a picture or leaving the app pauses it.
+/// Counts playing time. Leaving the app pauses it.
 class GameClock {
   GameClock(this.limit, {Stopwatch? stopwatch})
     : _stopwatch = stopwatch ?? Stopwatch();

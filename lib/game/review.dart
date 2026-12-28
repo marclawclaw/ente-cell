@@ -54,8 +54,10 @@ class ReviewItem {
   final Decision proposed;
   Decision decision;
 
-  List<Face> get faces =>
-      [for (final face in cell.faces) if (!removed.contains(face.id)) face];
+  List<Face> get faces => [
+    for (final face in cell.faces)
+      if (!removed.contains(face.id)) face,
+  ];
 
   bool get isSaved => switch (decision) {
     AssignNew() || AssignExisting() || IgnoreCell() => faces.isNotEmpty,
@@ -103,10 +105,14 @@ class Review {
   final int merges;
   final int skippedInGame;
 
-  List<ReviewItem> get kept =>
-      [for (final item in items) if (item.proposed is! IgnoreCell) item];
-  List<ReviewItem> get parked =>
-      [for (final item in items) if (item.proposed is IgnoreCell) item];
+  List<ReviewItem> get kept => [
+    for (final item in items)
+      if (item.proposed is! IgnoreCell) item,
+  ];
+  List<ReviewItem> get parked => [
+    for (final item in items)
+      if (item.proposed is IgnoreCell) item,
+  ];
 
   int get undecided => items.where((item) => item.decision is Undecided).length;
   int get corrections => items.fold(0, (sum, item) => sum + item.corrections);
@@ -130,7 +136,10 @@ class Review {
       if (key == null) {
         ignores.add(PlannedChange(item.decision, [item]));
       } else {
-        byPerson.putIfAbsent(key, () => PlannedChange(item.decision, [])).items.add(item);
+        byPerson
+            .putIfAbsent(key, () => PlannedChange(item.decision, []))
+            .items
+            .add(item);
       }
     }
     return [...byPerson.values, ...ignores];

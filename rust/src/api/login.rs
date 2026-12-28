@@ -8,25 +8,24 @@ use crate::{account, error::AppResult};
 #[flutter_rust_bridge::frb(opaque)]
 pub struct LoginAttempt {
     login: Mutex<account::Login>,
-}
-
-pub struct LoginStart {
-    pub attempt: LoginAttempt,
-    pub step: NextStep,
+    first_step: NextStep,
 }
 
 /// `server` is empty for Ente's cloud, or the address of a self hosted server.
-pub async fn start_login(server: String, email: String) -> AppResult<LoginStart> {
+pub async fn start_login(server: String, email: String) -> AppResult<LoginAttempt> {
     let (login, step) = account::Login::start(&server, &email).await?;
-    Ok(LoginStart {
-        attempt: LoginAttempt {
-            login: Mutex::new(login),
-        },
-        step,
+    Ok(LoginAttempt {
+        login: Mutex::new(login),
+        first_step: step,
     })
 }
 
 impl LoginAttempt {
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn first_step(&self) -> NextStep {
+        self.first_step.clone()
+    }
+
     pub async fn submit_password(&self, password: String) -> AppResult<NextStep> {
         Ok(self.login.lock().await.submit_password(&password).await?)
     }

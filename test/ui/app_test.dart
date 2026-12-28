@@ -1,0 +1,395 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:people_game/app.dart';
+import 'package:people_game/data/backend.dart';
+import 'package:people_game/data/settings.dart';
+import 'package:people_game/game/clock.dart';
+import 'package:people_game/game/game.dart';
+import 'package:people_game/src/rust/account.dart';
+import 'package:people_game/src/rust/api/login.dart';
+import 'package:people_game/ui/game_screen.dart';
+import 'package:people_game/ui/photo_screen.dart';
+
+import 'fakes.dart';
+
+class FakeLogin implements LoginAttempt {
+  final List<String> passwords = [];
+
+  @override
+  NextStep firstStep() => const NextStep.password();
+  @override
+  Future<NextStep> submitPassword({required String password}) async {
+    passwords.add(password);
+    if (password != 'right') {
+      throw const AppError(kind: ErrorKind.wrongPassword, message: '');
+    }
+    return const NextStep.secondFactor(totp: true, passkey: false);
+  }
+
+  @override
+  Future<NextStep> submitCode({required String code}) async =>
+      const NextStep.done(account: 'the account');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Watch extends Fake implements Stopwatch {
+  @override
+  Duration elapsed = Duration.zero;
+  @override
+  bool isRunning = false;
+  @override
+  void start() => isRunning = true;
+  @override
+  void stop() => isRunning = false;
+}
+
+void main() {
+  late FakeBackend backend;
+  late Settings settings;
+
+  setUp(() async {
+    useDrawnPictures();
+    backend = FakeBackend();
+    settings = await fakeSettings();
+  });
+
+  void phone(WidgetTester tester) {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+  }
+
+  Future<void> openApp(
+    WidgetTester tester, {
+    FakeStore? store,
+    FakeLogin? login,
+  }) async {
+    phone(tester);
+    await tester.pumpWidget(
+      PeopleGameApp(
+        store: store ?? FakeStore(backend),
+        settings: settings,
+        startLogin: ({required server, required email}) async =>
+            login ?? FakeLogin(),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// The game ticks for ever, so pumpAndSettle would never return.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<_Watch> openGame(
+    WidgetTester tester, {
+    int faces = 30,
+    GameLength length = GameLength.twoMinutes,
+  }) async {
+    phone(tester);
+    final watch = _Watch();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => GameScreen(
+                  backend: backend,
+                  settings: settings,
+                  length: length,
+                  deck: [
+                    for (var i = 0; i < faces; i++)
+                      Face(id: 'g$i', faces: 1, photos: 1),
+                  ],
+                  clock: GameClock(length.limit, stopwatch: watch),
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    return watch;
+  }
+
+  Finder cell(int index) => find.byKey(ValueKey('cell $index'));
+
+  Future<void> drag(WidgetTester tester, Finder from, Finder to) async {
+    final gesture = await tester.startGesture(tester.getCenter(from));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    await gesture.moveTo(tester.getCenter(to));
+    await tester.pump();
+    await gesture.up();
+    await settle(tester);
+  }
+
+  Future<void> finish(WidgetTester tester) async {
+    await tester.tap(find.text('Finish'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Finish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review'), findsOneWidget);
+  }
+
+  testWidgets('logs in with password and authenticator code', (tester) async {
+    final store = FakeStore(backend, loggedIn: false);
+    await openApp(tester, store: store);
+    await tester.enterText(find.byType(TextField).first, 'a@example.org');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'wrong');
+    await tester.tap(find.text('Log in'));
+    await tester.pumpAndSettle();
+    expect(find.text('That password is not right.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'right');
+    await tester.tap(find.text('Log in'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(store.account, 'the account');
+    expect(find.text('30 faces to sort'), findsOneWidget);
+  });
+
+  testWidgets('asks before turning on face recognition', (tester) async {
+    backend.consented = false;
+    await openApp(tester);
+    expect(find.text('Turn on face recognition?'), findsOneWidget);
+    expect(find.text('2 min'), findsNothing);
+    expect(backend.consented, isFalse);
+    await tester.tap(find.text('Turn on'));
+    await tester.pumpAndSettle();
+    expect(find.text('30 faces to sort'), findsOneWidget);
+  });
+
+  testWidgets('looks for faces on the device, then syncs', (tester) async {
+    await openApp(tester);
+    await tester.tap(find.text('Look for faces on this device'));
+    await tester.pumpAndSettle();
+    expect(backend.calls, ['prune', 'sync', 'index', 'prune', 'sync']);
+  });
+
+  testWidgets('the grid follows the settings and does not scroll', (
+    tester,
+  ) async {
+    await openGame(tester);
+    expect(cell(19), findsOneWidget);
+    expect(cell(20), findsNothing);
+    expect(find.byType(Scrollable), findsNothing);
+    final last = tester.getRect(cell(19));
+    expect(last.bottom, lessThan(tester.getRect(find.text('Skip')).top));
+  });
+
+  testWidgets('grid size is a setting', (tester) async {
+    await openApp(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4 × 5'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3 × 4').last);
+    await tester.pumpAndSettle();
+    expect(settings.grid, const GridSize(3, 4));
+  });
+
+  testWidgets('sorting faces: merge, ignore, skip, name and save', (
+    tester,
+  ) async {
+    await openGame(tester);
+    await drag(tester, cell(0), cell(1)); // g0 onto g1; g20 takes its place
+    expect(
+      find.descendant(of: cell(1), matching: find.byIcon(Icons.people_alt)),
+      findsOneWidget,
+    );
+    await drag(tester, cell(2), find.byKey(const ValueKey('Ignore')));
+    expect(find.text('Ignore 1'), findsOneWidget);
+    await drag(tester, cell(3), find.byKey(const ValueKey('Skip')));
+    expect(find.text('Skip 1'), findsOneWidget);
+    expect(backend.applied, isEmpty, reason: 'nothing is saved while playing');
+
+    await finish(tester);
+    // The first two cells are g20 and g1 with g0.
+    Finder inItem(String id, Finder what) =>
+        find.descendant(of: find.byKey(ValueKey('review $id')), matching: what);
+    await tester.tap(inItem('g20', find.text('Name')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    await tester.tap(inItem('g1', find.text('Name')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Dora');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New person: Dora'));
+    await tester.pumpAndSettle();
+    expect(
+      backend.applied,
+      isEmpty,
+      reason: 'nothing is saved while reviewing',
+    );
+
+    await tester.tap(find.text('Save 3 changes to Ente'));
+    await tester.pumpAndSettle();
+    expect(find.text('18 faces without a name'), findsOneWidget);
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    expect(
+      [
+        for (final change in backend.applied)
+          (change.target, change.groupIds.join(' ')),
+      ],
+      [
+        (const Target.existingPerson(id: 'p1'), 'g20'),
+        (const Target.newPerson(name: 'Dora'), 'g1 g0'),
+        (const Target.ignore(), 'g2'),
+      ],
+    );
+    expect(find.text('faces sorted'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+    expect(settings.scores.single.facesSorted, 3);
+  });
+
+  testWidgets('the sides of the screen work like the bins', (tester) async {
+    await openGame(tester);
+    for (final (x, label) in [(5.0, 'Ignore 1'), (387.0, 'Skip 1')]) {
+      final gesture = await tester.startGesture(tester.getCenter(cell(5)));
+      await gesture.moveBy(const Offset(0, 30));
+      await tester.pump();
+      await gesture.moveTo(Offset(x, 300));
+      await tester.pump();
+      await gesture.up();
+      await settle(tester);
+      expect(find.text(label), findsOneWidget);
+    }
+  });
+
+  testWidgets('a tap opens the pictures with the face circled', (tester) async {
+    await openGame(tester);
+    await tester.tap(cell(0));
+    await settle(tester);
+    expect(find.text('Wed 1 May 2024, 14:30'), findsOneWidget);
+    expect(find.text('Holidays, Family'), findsOneWidget);
+    expect(find.text('1 of 3'), findsOneWidget);
+    final paint = tester.widget<CustomPaint>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint && widget.foregroundPainter is FaceCircles,
+      ),
+    );
+    expect((paint.foregroundPainter! as FaceCircles).faces, hasLength(1));
+
+    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+    await settle(tester);
+    expect(find.text('2 of 3'), findsOneWidget);
+
+    await tester.tap(find.byType(PageView));
+    await settle(tester);
+    expect(find.byType(PhotoScreen), findsNothing);
+    expect(cell(0), findsOneWidget);
+  });
+
+  test('the circle surrounds the face', () {
+    const face = FaceBounds(x: 0.2, y: 0.3, width: 0.1, height: 0.2);
+    final (centre, radius) = FaceCircles.circle(face, const Size(1000, 500), 1);
+    expect(centre, const Offset(250, 200));
+    expect(radius, closeTo(70, 0.001));
+  });
+
+  testWidgets('the end of time closes a picture and opens the review', (
+    tester,
+  ) async {
+    final watch = await openGame(tester);
+    expect(find.text('2:00'), findsOneWidget);
+    await tester.tap(cell(0));
+    await settle(tester);
+    watch.elapsed = const Duration(minutes: 2);
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoScreen), findsNothing);
+    expect(find.text('Review'), findsOneWidget);
+    await tester.tap(find.byTooltip('Discard'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+    expect(backend.applied, isEmpty);
+  });
+
+  testWidgets('time running out during a drag ends the game cleanly', (
+    tester,
+  ) async {
+    final watch = await openGame(tester);
+    final gesture = await tester.startGesture(tester.getCenter(cell(0)));
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+    watch.elapsed = const Duration(minutes: 3);
+    await tester.pumpAndSettle();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Review'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('what could not be saved is tried again', (tester) async {
+    await openGame(tester, faces: 2);
+    await drag(tester, cell(0), find.byKey(const ValueKey('Ignore')));
+    await drag(tester, cell(1), find.byKey(const ValueKey('Ignore')));
+    await tester.pumpAndSettle();
+    expect(find.text('Review'), findsOneWidget, reason: 'no faces left');
+    backend.applyErrors.addAll([null, offline]);
+    await tester.tap(find.text('Save 2 changes to Ente'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2 saved'), findsOneWidget);
+    expect(find.textContaining('Could not reach Ente'), findsOneWidget);
+    backend.applyResult = Applied.alreadySorted;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(settings.scores.single.facesIgnored, 2);
+    expect(backend.applied, hasLength(2));
+  });
+
+  testWidgets('taking a merged face out in review costs accuracy', (
+    tester,
+  ) async {
+    await openGame(tester, faces: 3);
+    await drag(tester, cell(0), cell(1));
+    await finish(tester);
+    await tester.tap(find.byTooltip('Not the same person').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ignore').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save 1 change to Ente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    expect(backend.applied.single.groupIds, ['g1']);
+    expect(find.text('33%'), findsOneWidget);
+  });
+
+  testWidgets('logging out clears this device', (tester) async {
+    final store = FakeStore(backend);
+    await openApp(tester, store: store);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Log out'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
+    await tester.pumpAndSettle();
+    expect(backend.calls, contains('logout'));
+    expect(store.loggedIn, isFalse);
+    expect(find.text('Continue'), findsOneWidget);
+  });
+}

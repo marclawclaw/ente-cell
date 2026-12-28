@@ -11,7 +11,7 @@ pub use crate::{
 
 /// One logged in account.
 #[flutter_rust_bridge::frb(opaque)]
-pub struct Engine {
+pub struct GameEngine {
     inner: Arc<engine::Engine>,
 }
 
@@ -30,7 +30,7 @@ pub struct EngineStatus {
     pub model_bytes: u64,
 }
 
-pub struct GroupPhoto {
+pub struct Photo {
     pub file_id: i64,
     pub name: String,
     pub kind: MediaKind,
@@ -81,12 +81,12 @@ fn text(path: impl AsRef<Path>) -> String {
     path.as_ref().to_string_lossy().into_owned()
 }
 
-impl Engine {
+impl GameEngine {
     pub async fn open(
         account: String,
         data_directory: String,
         cache_directory: String,
-    ) -> AppResult<Engine> {
+    ) -> AppResult<GameEngine> {
         let inner = blocking(move || {
             engine::Engine::open(
                 &account,
@@ -196,11 +196,11 @@ impl Engine {
         Ok(text(self.inner.person_face(&person_id).await?))
     }
 
-    pub async fn group_photos(&self, group_ids: Vec<String>) -> AppResult<Vec<GroupPhoto>> {
+    pub async fn group_photos(&self, group_ids: Vec<String>) -> AppResult<Vec<Photo>> {
         let photos = read(&self.inner, move |engine| engine.group_photos(&group_ids)).await?;
         Ok(photos
             .into_iter()
-            .map(|photo| GroupPhoto {
+            .map(|photo| Photo {
                 file_id: photo.file.id,
                 name: photo.file.name,
                 kind: photo.file.kind,

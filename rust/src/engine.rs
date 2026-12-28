@@ -179,7 +179,7 @@ impl Engine {
     ) -> Result<()> {
         let _busy = self.busy.lock().await;
         if !self.consent().await? {
-            bail!(ConsentRequired);
+            bail!(ConsentRequired {});
         }
         let progress = Arc::new(progress);
         progress(SyncStage::Albums, 0, 0);
@@ -233,7 +233,7 @@ impl Engine {
     ) -> Result<usize> {
         let _busy = self.busy.lock().await;
         if !self.consent().await? {
-            bail!(ConsentRequired);
+            bail!(ConsentRequired {});
         }
         self.cancelled.store(false, Ordering::Relaxed);
         let result = Indexer {

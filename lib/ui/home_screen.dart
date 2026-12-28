@@ -1,0 +1,277 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/backend.dart';
+import '../data/processing.dart';
+import '../data/settings.dart';
+import '../game/clock.dart';
+import '../game/game.dart';
+import '../game/score.dart';
+import 'common.dart';
+import 'game_screen.dart';
+import 'settings_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.backend,
+    required this.settings,
+    required this.onLogout,
+  });
+
+  final Backend backend;
+  final Settings settings;
+  final Future<void> Function() onLogout;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final Processing _processing = Processing(widget.backend);
+  bool _starting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _processing.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sync() => _processing.sync(
+    cacheLimitBytes: widget.settings.cacheMegabytes * 1000 * 1000,
+  );
+
+  Future<void> _play(GameLength length) async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    try {
+      final groups = await widget.backend.groups(
+        minPhotos: widget.settings.minPhotos,
+      );
+      if (!mounted) return;
+      if (groups.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.settings.minPhotos > 1
+                  ? 'No faces left to sort. Settings can include faces seen in '
+                        'fewer pictures.'
+                  : 'No faces left to sort.',
+            ),
+          ),
+        );
+        return;
+      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => GameScreen(
+            backend: widget.backend,
+            settings: widget.settings,
+            length: length,
+            deck: [
+              for (final group in groups)
+                Face(
+                  id: group.id,
+                  faces: group.faces.toInt(),
+                  photos: group.photos.toInt(),
+                ),
+            ],
+          ),
+        ),
+      );
+      await _processing.refreshStatus();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(describeError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([_processing, widget.settings]),
+    builder: (context, _) => Scaffold(
+      appBar: AppBar(
+        title: const Text('People Game'),
+        actions: [
+          IconButton(
+            tooltip: 'Sync',
+            onPressed: _processing.isBusy ? null : _sync,
+            icon: const Icon(Icons.sync),
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => SettingsScreen(
+                  settings: widget.settings,
+                  processing: _processing,
+                  onLogout: widget.onLogout,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_processing.needsConsent)
+            _consent()
+          else ...[
+            _playCard(),
+            const SizedBox(height: 16),
+            _faceData(),
+          ],
+          if (_processing.error case final error?)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (widget.settings.scores.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text('Past games', style: Theme.of(context).textTheme.titleMedium),
+            for (final score in widget.settings.scores.take(5)) _past(score),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  Widget _consent() => _Panel(
+    title: 'Turn on face recognition?',
+    children: [
+      const Text(
+        'Face recognition is off for this Ente account. Turning it on lets '
+        'your Ente apps, this one included, find faces in your pictures.\n\n'
+        'Faces are found on your own devices. The result is end-to-end '
+        'encrypted before it is stored with Ente, so that your other devices '
+        'can use it. It is personal biometric data: you can turn it off in '
+        "the Ente app's settings.",
+      ),
+      FilledButton(
+        onPressed: _processing.isBusy ? null : _processing.giveConsent,
+        child: const Text('Turn on'),
+      ),
+    ],
+  );
+
+  Widget _playCard() {
+    final status = _processing.status;
+    final canPlay = !_processing.isBusy && !_starting && status != null;
+    return _Panel(
+      title: status == null
+          ? 'Getting ready'
+          : '${count(status.unsortedGroups, 'face')} to sort',
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            for (final (length, label) in const [
+              (GameLength.twoMinutes, '2 min'),
+              (GameLength.fiveMinutes, '5 min'),
+              (GameLength.unlimited, 'No limit'),
+            ])
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                  ),
+                  onPressed: canPlay ? () => _play(length) : null,
+                  child: Text(label),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _faceData() {
+    final status = _processing.status;
+    final missing = status?.filesMissingFaceData ?? 0;
+    return _Panel(
+      title: 'Face recognition',
+      children: [
+        if (_processing.isBusy) ...[
+          Text(_processing.detail.isEmpty ? 'Working' : _processing.detail),
+          LinearProgressIndicator(value: _processing.progress),
+          if (_processing.activity == Activity.indexing)
+            OutlinedButton(
+              onPressed: _processing.cancelIndexing,
+              child: const Text('Stop'),
+            ),
+        ] else if (status != null) ...[
+          Text(
+            '${status.filesWithFaceData} of '
+            '${count(status.files, 'picture')} looked at, '
+            '${count(status.people, 'person', 'people')} named, '
+            '${status.ignored} ignored.'
+            '${status.filesFailed > 0 ? '\n${count(status.filesFailed, 'picture')} could not be read.' : ''}',
+          ),
+          if (missing > 0) ...[
+            Text(
+              '${count(missing, 'picture')} not looked at yet. The Ente app '
+              'can do it, or this device can: it downloads each picture, so '
+              'Wi-Fi and a charger help. You can stop at any time.',
+            ),
+            OutlinedButton(
+              onPressed: () async {
+                await _processing.index();
+                if (_processing.error == null && mounted) await _sync();
+              },
+              child: const Text('Look for faces on this device'),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _past(Score score) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(
+      '${count(score.facesSorted, 'face')}, '
+      '${count(score.peopleSorted, 'person', 'people')}',
+    ),
+    subtitle: Text('${formatClock(score.played)} played'),
+    trailing: Text('${(score.accuracy * 100).round()}%'),
+  );
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card.filled(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          ...children,
+        ],
+      ),
+    ),
+  );
+}

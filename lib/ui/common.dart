@@ -1,0 +1,132 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+/// Turns the path of a picture into an image. Tests replace it.
+ImageProvider Function(String path) imageFrom = (path) => FileImage(File(path));
+
+/// A picture that is fetched first, such as a face.
+class FetchedImage extends StatefulWidget {
+  const FetchedImage({
+    super.key,
+    required this.id,
+    required this.fetch,
+    this.fit = BoxFit.cover,
+  });
+
+  /// The picture is fetched again when this changes.
+  final Object id;
+  final Future<String> Function() fetch;
+  final BoxFit fit;
+
+  @override
+  State<FetchedImage> createState() => _FetchedImageState();
+}
+
+class _FetchedImageState extends State<FetchedImage> {
+  late Future<String> _path = widget.fetch();
+
+  @override
+  void didUpdateWidget(FetchedImage old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id) _path = widget.fetch();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    final missing = ColoredBox(
+      color: colours.surfaceContainerHighest,
+      child: Center(
+        child: Icon(Icons.broken_image_outlined, color: colours.outline),
+      ),
+    );
+    return FutureBuilder(
+      // Keyed, so that the previous picture never shows under a new face.
+      key: ValueKey(widget.id),
+      future: _path,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return missing;
+        final path = snapshot.data;
+        if (path == null) {
+          return ColoredBox(color: colours.surfaceContainerHighest);
+        }
+        return Image(
+          image: imageFrom(path),
+          fit: widget.fit,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => missing,
+        );
+      },
+    );
+  }
+}
+
+/// A full page message with one way out.
+class Message extends StatelessWidget {
+  const Message({
+    super.key,
+    required this.icon,
+    required this.text,
+    this.action,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
+          Text(text, textAlign: TextAlign.center),
+          if (action case final action?)
+            FilledButton(onPressed: onAction, child: Text(action)),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String text,
+  required String yes,
+  String no = 'Cancel',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(no),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(yes),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+String formatBytes(num bytes) {
+  if (bytes < 1000 * 1000) return '${(bytes / 1000).ceil()} kB';
+  if (bytes < 1000 * 1000 * 1000) return '${(bytes / 1e6).round()} MB';
+  return '${(bytes / 1e9).toStringAsFixed(1)} GB';
+}
+
+String count(num number, String one, [String? many]) =>
+    '$number ${number == 1 ? one : many ?? '${one}s'}';

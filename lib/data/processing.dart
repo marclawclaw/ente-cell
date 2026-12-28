@@ -1,0 +1,133 @@
+import 'package:flutter/foundation.dart';
+
+import 'backend.dart';
+import 'device.dart';
+
+enum Activity { none, syncing, indexing, maintaining }
+
+/// Runs syncing and on-device face recognition, one at a time, and remembers how
+/// far they got so that any screen can show it.
+class Processing extends ChangeNotifier {
+  Processing(this.backend);
+
+  final Backend backend;
+
+  Activity activity = Activity.none;
+  EngineStatus? status;
+  String? error;
+  bool needsConsent = false;
+
+  /// What is going on, in words, and how far along (null if unknown).
+  String detail = '';
+  double? progress;
+
+  bool get isBusy => activity != Activity.none;
+
+  Future<void> refreshStatus() async {
+    try {
+      status = await backend.status();
+    } catch (failure) {
+      error = describeError(failure);
+    }
+    notifyListeners();
+  }
+
+  Future<void> sync({int? cacheLimitBytes}) => _run(Activity.syncing, () async {
+    if (cacheLimitBytes != null) await backend.prunePictures(cacheLimitBytes);
+    await for (final event in backend.sync()) {
+      switch (event) {
+        case SyncEvent_Progress(:final stage, :final done, :final total):
+          _report(
+            switch (stage) {
+              SyncStage.albums => 'Reading your albums',
+              SyncStage.faceData => 'Downloading face data',
+              SyncStage.people => 'Reading people',
+              SyncStage.grouping => 'Grouping faces',
+            },
+            done,
+            total,
+          );
+        case SyncEvent_Failed(:final error):
+          throw error;
+        case SyncEvent_Done():
+          break;
+      }
+    }
+  });
+
+  /// Turns on face recognition for the account, then reads the library.
+  Future<void> giveConsent() async {
+    try {
+      await backend.giveConsent();
+      needsConsent = false;
+    } catch (failure) {
+      error = describeError(failure);
+      notifyListeners();
+      return;
+    }
+    await sync();
+  }
+
+  Future<void> index() => _run(Activity.indexing, () async {
+    Device.keepScreenOn(true);
+    try {
+      await for (final event in backend.index()) {
+        switch (event) {
+          case IndexEvent_Models(:final downloaded, :final total):
+            detail = 'Downloading recognition models';
+            progress = total == null || total == BigInt.zero
+                ? null
+                : downloaded / total;
+            notifyListeners();
+          case IndexEvent_Files(:final done, :final total):
+            _report('Looking for faces', done, total);
+          case IndexEvent_Failed(:final error):
+            throw error;
+          case IndexEvent_Done():
+            break;
+        }
+      }
+    } finally {
+      Device.keepScreenOn(false);
+    }
+  });
+
+  void cancelIndexing() {
+    backend.cancelIndexing();
+    detail = 'Stopping after this picture';
+    notifyListeners();
+  }
+
+  Future<void> maintain(String what, Future<void> Function() work) =>
+      _run(Activity.maintaining, () {
+        detail = what;
+        notifyListeners();
+        return work();
+      });
+
+  Future<void> _run(Activity what, Future<void> Function() work) async {
+    if (isBusy) return;
+    activity = what;
+    error = null;
+    detail = '';
+    progress = null;
+    notifyListeners();
+    try {
+      await work();
+    } catch (failure) {
+      if (failure is AppError && failure.kind == ErrorKind.consentRequired) {
+        needsConsent = true;
+      } else {
+        error = describeError(failure);
+      }
+    }
+    activity = Activity.none;
+    await refreshStatus();
+  }
+
+  void _report(String what, int done, int total) {
+    detail = total == 0 ? what : '$what: $done of $total';
+    progress = total == 0 ? null : done / total;
+    notifyListeners();
+  }
+}

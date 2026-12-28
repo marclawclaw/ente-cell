@@ -1,0 +1,26 @@
+name: Set up Flutter
+description: Installs the pinned Flutter release and fetches packages
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/flutter
+          ~/.pub-cache
+        key: flutter-3.50.3-${{ hashFiles('pubspec.lock') }}
+        restore-keys: flutter-3.50.3-
+    - shell: bash
+      env:
+        VERSION: 3.50.3
+        SHA256: 2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce
+      run: |
+        if [ ! -x ~/flutter/bin/flutter ]; then
+          file="flutter_linux_${VERSION}-stable.tar.xz"
+          curl -fsSLo "$RUNNER_TEMP/$file" "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/$file"
+          echo "$SHA256  $RUNNER_TEMP/$file" | sha256sum -c
+          tar -xJf "$RUNNER_TEMP/$file" -C ~
+        fi
+        echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+        "$HOME/flutter/bin/flutter" pub get --enforce-lockfile

@@ -5,11 +5,16 @@ import 'package:people_game/game/review.dart';
 import 'package:people_game/game/score.dart';
 
 Game game(int faces, {int cells = 4}) => Game(
-  deck: [for (var i = 0; i < faces; i++) Face(id: 'f$i', faces: i + 1, photos: i + 1)],
+  deck: [
+    for (var i = 0; i < faces; i++)
+      Face(id: 'f$i', faces: i + 1, photos: i + 1),
+  ],
   cells: cells,
 );
 
-List<String?> shown(Game game) => [for (final cell in game.cells) cell?.shown.id];
+List<String?> shown(Game game) => [
+  for (final cell in game.cells) cell?.shown.id,
+];
 
 void main() {
   group('moves', () {

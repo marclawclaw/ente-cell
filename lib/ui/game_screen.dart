@@ -1,0 +1,423 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/backend.dart';
+import '../data/device.dart';
+import '../data/settings.dart';
+import '../game/clock.dart';
+import '../game/game.dart';
+import '../game/review.dart';
+import 'common.dart';
+import 'photo_screen.dart';
+import 'review_screen.dart';
+
+class GameScreen extends StatefulWidget {
+  const GameScreen({
+    super.key,
+    required this.backend,
+    required this.settings,
+    required this.length,
+    required this.deck,
+    this.clock,
+  });
+
+  final Backend backend;
+  final Settings settings;
+  final GameLength length;
+  final List<Face> deck;
+
+  /// Tests bring their own.
+  final GameClock? clock;
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
+  late final GridSize _grid = widget.settings.grid;
+  late final Game _game = Game(deck: widget.deck, cells: _grid.cells);
+  late final GameClock _clock = widget.clock ?? GameClock(widget.length.limit);
+  late final Timer _tick;
+  bool _dragging = false;
+  bool _over = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Device.keepScreenOn(true);
+    _clock.start();
+    _tick = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      if (_clock.isOver) {
+        _finish();
+      } else {
+        setState(() {});
+      }
+    });
+    _prepareNext();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _tick.cancel();
+    Device.keepScreenOn(false);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_over) return;
+    state == AppLifecycleState.resumed ? _clock.start() : _clock.pause();
+  }
+
+  /// Fetches the faces that come next, so that they show at once.
+  void _prepareNext() {
+    for (final face in _game.upcoming(6)) {
+      widget.backend.groupFace(face.id).ignore();
+    }
+  }
+
+  void _move(bool Function() move) {
+    if (_over || !move()) return;
+    HapticFeedback.lightImpact();
+    setState(() {});
+    _prepareNext();
+    if (_game.isExhausted) _finish();
+  }
+
+  void _finish() {
+    if (_over) return;
+    _over = true;
+    _tick.cancel();
+    _clock.pause();
+    final navigator = Navigator.of(context);
+    // Whatever is open on top of the game, such as a picture, closes.
+    navigator.popUntil((route) => route == ModalRoute.of(context));
+    navigator.pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewScreen(
+          backend: widget.backend,
+          settings: widget.settings,
+          review: Review(_game),
+          played: _clock.played,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _quit() async {
+    if (await confirm(
+          context,
+          title: 'Finish the game?',
+          text: 'You can check everything before it is saved to Ente.',
+          yes: 'Finish',
+          no: 'Keep playing',
+        ) &&
+        mounted) {
+      _finish();
+    }
+  }
+
+  void _open(Cell cell) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => PhotoScreen(backend: widget.backend, groupIds: cell.ids),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final left = _clock.left;
+    final hurry = left != null && left < const Duration(seconds: 10);
+    final colours = Theme.of(context).colorScheme;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _quit();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(
+            formatClock(_clock.shown),
+            style: TextStyle(
+              color: hurry ? colours.error : null,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Undo',
+              onPressed: _game.canUndo ? () => _move(_game.undo) : null,
+              icon: const Icon(Icons.undo),
+            ),
+            TextButton(onPressed: _quit, child: const Text('Finish')),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: Stack(
+                  children: [
+                    Padding(padding: const EdgeInsets.all(4), child: _cells()),
+                    if (_dragging) ...[
+                      _edge(Alignment.centerLeft, _ignore),
+                      _edge(Alignment.centerRight, _skip),
+                    ],
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 88,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: _bin(_ignore)),
+                    Expanded(child: _bin(_skip)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cells() => Column(
+    children: [
+      for (var row = 0; row < _grid.rows; row++)
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var column = 0; column < _grid.columns; column++)
+                Expanded(child: _cell(row * _grid.columns + column)),
+            ],
+          ),
+        ),
+    ],
+  );
+
+  Widget _cell(int index) {
+    final cell = _game.cells[index];
+    if (cell == null) return SizedBox(key: ValueKey('cell $index'));
+    return DragTarget<int>(
+      key: ValueKey('cell $index'),
+      onWillAcceptWithDetails: (details) => details.data != index,
+      onAcceptWithDetails: (details) =>
+          _move(() => _game.merge(details.data, index)),
+      builder: (context, incoming, _) => LayoutBuilder(
+        builder: (context, box) {
+          final face = _FaceTile(
+            backend: widget.backend,
+            cell: cell,
+            highlighted: incoming.isNotEmpty,
+          );
+          return Draggable<int>(
+            data: index,
+            // The finger decides where it is dropped, not the picture's corner.
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            feedback: FractionalTranslation(
+              translation: const Offset(-0.5, -0.5),
+              child: Opacity(
+                opacity: 0.85,
+                child: SizedBox.fromSize(size: box.biggest, child: face),
+              ),
+            ),
+            childWhenDragging: Opacity(opacity: 0.25, child: face),
+            onDragStarted: () => setState(() => _dragging = true),
+            onDragEnd: (_) {
+              if (mounted) setState(() => _dragging = false);
+            },
+            child: GestureDetector(onTap: () => _open(cell), child: face),
+          );
+        },
+      ),
+    );
+  }
+
+  _Bin get _ignore => _Bin(
+    label: 'Ignore',
+    icon: Icons.visibility_off_outlined,
+    count: _game.ignored.length,
+    colour: Theme.of(context).colorScheme.errorContainer,
+    onColour: Theme.of(context).colorScheme.onErrorContainer,
+    drop: _game.ignore,
+  );
+
+  _Bin get _skip => _Bin(
+    label: 'Skip',
+    icon: Icons.redo,
+    count: _game.skipped.length,
+    colour: Theme.of(context).colorScheme.secondaryContainer,
+    onColour: Theme.of(context).colorScheme.onSecondaryContainer,
+    drop: _game.skip,
+  );
+
+  Widget _bin(_Bin bin) => DragTarget<int>(
+    key: ValueKey(bin.label),
+    onAcceptWithDetails: (details) => _move(() => bin.drop(details.data)),
+    builder: (context, incoming, _) => AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      margin: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: bin.colour,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          width: 3,
+          color: incoming.isEmpty ? bin.colour : bin.onColour,
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 8,
+        children: [
+          Icon(bin.icon, color: bin.onColour),
+          Text(
+            bin.count == 0 ? bin.label : '${bin.label} ${bin.count}',
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: bin.onColour),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// The sides of the screen work like the bins of the same side.
+  Widget _edge(Alignment side, _Bin bin) => Align(
+    alignment: side,
+    child: DragTarget<int>(
+      key: ValueKey('${bin.label} edge'),
+      onAcceptWithDetails: (details) => _move(() => bin.drop(details.data)),
+      builder: (context, incoming, _) => AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        width: 28,
+        height: double.infinity,
+        color: bin.colour.withValues(alpha: incoming.isEmpty ? 0.6 : 1),
+        child: Icon(bin.icon, size: 20, color: bin.onColour),
+      ),
+    ),
+  );
+}
+
+class _Bin {
+  const _Bin({
+    required this.label,
+    required this.icon,
+    required this.count,
+    required this.colour,
+    required this.onColour,
+    required this.drop,
+  });
+
+  final String label;
+  final IconData icon;
+  final int count;
+  final Color colour;
+  final Color onColour;
+  final bool Function(int from) drop;
+}
+
+class _FaceTile extends StatelessWidget {
+  const _FaceTile({
+    required this.backend,
+    required this.cell,
+    required this.highlighted,
+  });
+
+  final Backend backend;
+  final Cell cell;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    return Semantics(
+      label:
+          'Face in ${count(cell.photos, 'picture')}'
+          '${cell.isMerged ? ', ${cell.faces.length} merged' : ''}',
+      button: true,
+      excludeSemantics: true,
+      child: Container(
+        margin: const EdgeInsets.all(3),
+        clipBehavior: Clip.antiAlias,
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: highlighted || cell.isMerged
+              ? Border.all(width: highlighted ? 5 : 2.5, color: colours.primary)
+              : null,
+        ),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            FetchedImage(
+              id: cell.shown.id,
+              fetch: () => backend.groupFace(cell.shown.id),
+            ),
+            if (cell.isMerged)
+              Positioned(
+                top: 6,
+                right: 6,
+                child: _Badge(
+                  icon: Icons.people_alt,
+                  text: '${cell.faces.length}',
+                  colour: colours.primary,
+                  onColour: colours.onPrimary,
+                ),
+              ),
+            Positioned(
+              left: 6,
+              bottom: 6,
+              child: _Badge(
+                icon: Icons.photo_outlined,
+                text: '${cell.photos}',
+                colour: Colors.black54,
+                onColour: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({
+    required this.icon,
+    required this.text,
+    required this.colour,
+    required this.onColour,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color colour;
+  final Color onColour;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(color: colour, shape: const StadiumBorder()),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 3,
+        children: [
+          Icon(icon, size: 12, color: onColour),
+          Text(
+            text,
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: onColour),
+          ),
+        ],
+      ),
+    ),
+  );
+}
