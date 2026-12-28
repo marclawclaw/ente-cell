@@ -80,10 +80,11 @@ class _GateState extends State<_Gate> {
           startLogin: widget.startLogin,
           onAccount: (account) async {
             final opened = await widget.store.save(account);
-            if (mounted)
+            if (mounted) {
               setState(() {
                 _backend = Future.value(opened);
               });
+            }
           },
         );
       }
@@ -95,10 +96,11 @@ class _GateState extends State<_Gate> {
           await backend.logout();
           await widget.store.forget();
           widget.settings.clearScores();
-          if (mounted)
+          if (mounted) {
             setState(() {
               _backend = Future.value();
             });
+          }
         },
       );
     },

@@ -6,7 +6,7 @@ import '../data/processing.dart';
 import '../data/settings.dart';
 import 'common.dart';
 
-const sourceCode = 'https://github.com/marclawclaw/ente-people-game-';
+const sourceCode = 'https://github.com/marclawclaw/ente-cell';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({

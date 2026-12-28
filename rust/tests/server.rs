@@ -243,3 +243,51 @@ fn sorting_faces_end_to_end() -> TestResult {
         Ok(())
     })
 }
+
+/// Finds faces with Ente's real models. Set `GAME_TEST_PICTURE` to a JPEG in
+/// which faces are easy to see.
+#[test]
+#[ignore = "starts an Ente server and downloads the recognition models"]
+fn recognising_faces_on_the_device() -> TestResult {
+    let Ok(picture) = std::env::var("GAME_TEST_PICTURE") else {
+        return Err("GAME_TEST_PICTURE is not set".into());
+    };
+    let picture = std::fs::read(picture)?;
+    Museum::run_async(|endpoint| async move {
+        let account = create_account(&endpoint, "index").await?;
+        let session = account.session(&endpoint, "test")?;
+        let home = tempfile::tempdir()?;
+        let (album, key) = create_album(&session, "Beach").await?;
+        for title in ["1.jpg", "2.jpg"] {
+            upload_file(&session, album, &key, &picture, title, None).await?;
+        }
+        let phone = device(&endpoint, &account, home.path()).await?;
+        phone.give_consent().await?;
+        phone.sync(|_, _, _| {}).await?;
+        assert_eq!(phone.status()?.files_missing_face_data, 2);
+        assert!(phone.groups(1)?.is_empty());
+
+        assert_eq!(phone.index(|_| {}).await?, 2);
+        phone.sync(|_, _, _| {}).await?;
+        let status = phone.status()?;
+        assert_eq!((status.files_with_face_data, status.files_failed), (2, 0));
+        assert!(status.models_ready);
+
+        // The same picture twice: every face is in both, and forms a group.
+        let groups = phone.groups(2)?;
+        println!("{} people found twice", groups.len());
+        assert!(!groups.is_empty());
+        for photo in phone.group_photos(&[groups[0].id.clone()])? {
+            println!("{:?}", photo.faces);
+            assert_eq!(photo.faces.len(), 1);
+        }
+        assert!(phone.group_face(&groups[0].id).await?.exists());
+
+        // Another device gets the result without doing the work again.
+        let tablet = device(&endpoint, &account, &home.path().join("tablet")).await?;
+        tablet.sync(|_, _, _| {}).await?;
+        assert_eq!(tablet.status()?.files_missing_face_data, 0);
+        assert_eq!(tablet.groups(2)?.len(), groups.len());
+        Ok(())
+    })
+}
