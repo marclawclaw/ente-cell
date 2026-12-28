@@ -42,6 +42,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Libraries from Maven come for every processor, but the app only for those
+    // it is built for. On any other it would install and then fail to start.
+    val abis =
+        mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
+    val targets = (findProperty("target-platform") as String?)?.split(",") ?: abis.keys
+    val unused = (abis.filterKeys { it !in targets }.values + "x86")
+
     signingConfigs {
         if (signingKeyPath != null) {
             create("release") {
@@ -57,6 +64,7 @@ android {
         jniLibs {
             pickFirsts += "**/libc++_shared.so"
             useLegacyPackaging = false
+            excludes += unused.map { "lib/$it/**" }
         }
     }
 
