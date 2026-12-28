@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: test-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_NET_GIT_FETCH_WITH_CLI: true
@@ -58,6 +58,15 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --lib
+      - name: Fetch ONNX Runtime and Ente's sample picture
+        run: |
+          cd "$RUNNER_TEMP"
+          pip download --no-deps --only-binary=:all: onnxruntime==1.31.0
+          unzip -q onnxruntime-*.whl 'onnxruntime/capi/libonnxruntime.so*'
+          rev=$(sed -nE 's/^ente-core .*rev = "([0-9a-f]+)".*/\1/p' "$GITHUB_WORKSPACE/rust/Cargo.toml")
+          curl -fsSLo people.jpeg "https://raw.githubusercontent.com/ente-io/ente/$rev/infra/ml/playground/data/people.jpeg"
+          echo "ORT_DYLIB_PATH=$(ls "$PWD"/onnxruntime/capi/libonnxruntime.so*)" >> "$GITHUB_ENV"
+          echo "GAME_TEST_PICTURE=$PWD/people.jpeg" >> "$GITHUB_ENV"
       # Plays a whole game against Ente's own server, which this builds and runs.
       - run: cargo test --locked --test server -- --ignored
         env:
