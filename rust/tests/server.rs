@@ -1,0 +1,245 @@
+//! The whole path, against a real Ente server started for the test.
+//!
+//! Needs Go, and downloads Postgres on first use:
+//! `cargo test --no-default-features --test server -- --ignored`
+
+use std::{io::Cursor, path::Path, sync::Arc};
+
+use ente_core::{Session, crypto::Key};
+use ente_photos::{
+    ml_commit::{Indexed, IndexedFace, Upload, commit},
+    ml_store::MlStore,
+};
+use ente_test_support::{
+    Museum, TestResult,
+    account_fixture::{TestAccount, create_account},
+    photos_fixture::{create_album, upload_file},
+};
+use people_game::{
+    account::{Login, NextStep},
+    engine::{Applied, Change, Engine, Target},
+    error::{AppError, ErrorKind},
+};
+
+const FACE_VALUES: usize = 192;
+const CLIP_VALUES: usize = 512;
+
+fn jpeg() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    image::RgbImage::from_fn(800, 600, |x, y| {
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, 90])
+    })
+    .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+    .unwrap();
+    bytes
+}
+
+/// A unit vector for somebody's face; `wobble` makes photos differ slightly.
+fn face_of(person: usize, wobble: f32) -> Vec<f32> {
+    let mut values = vec![0.0; FACE_VALUES];
+    values[person] = (1.0 - wobble * wobble).sqrt();
+    values[100 + person] = wobble;
+    values
+}
+
+/// Uploads a picture together with the face data an Ente app would have made.
+async fn add_photo(
+    session: &Session,
+    store: &MlStore,
+    album: i64,
+    album_key: &Key,
+    title: &str,
+    people: &[usize],
+) -> TestResult<i64> {
+    let (id, key) = upload_file(session, album, album_key, &jpeg(), title, None).await?;
+    let faces = people
+        .iter()
+        .enumerate()
+        .map(|(at, person)| {
+            let left = 0.1 + 0.4 * at as f32;
+            IndexedFace {
+                face_id: format!("{id}_{at}_{person}_0_0"),
+                box_xyxy: [left, 0.2, left + 0.25, 0.6],
+                landmarks: vec![
+                    [left + 0.05, 0.3],
+                    [left + 0.2, 0.3],
+                    [left + 0.12, 0.4],
+                    [left + 0.07, 0.5],
+                    [left + 0.18, 0.5],
+                ],
+                score: 0.95,
+                blur: 200.0,
+                embedding: face_of(*person, 0.02 * (id % 5) as f32),
+            }
+        })
+        .collect();
+    let mut clip = vec![0.0; CLIP_VALUES];
+    clip[0] = 1.0;
+    let indexed = Indexed {
+        file_id: id,
+        width: 800,
+        height: 600,
+        faces: Some(faces),
+        clip: Some(clip),
+    };
+    let upload = Upload {
+        key: &key,
+        existing: None,
+        client: "test",
+        flags: 0,
+    };
+    commit(session, store, &indexed, &upload).await?;
+    Ok(id)
+}
+
+/// Logs in the way the app does, with the password.
+async fn device(endpoint: &str, account: &TestAccount, home: &Path) -> TestResult<Arc<Engine>> {
+    let (mut login, step) = Login::start(endpoint, &account.email).await?;
+    assert_eq!(step, NextStep::Password);
+    let wrong: AppError = login.submit_password("not it").await.unwrap_err().into();
+    assert_eq!(wrong.kind, ErrorKind::WrongPassword);
+    let NextStep::Done { account } = login.submit_password(&account.password).await? else {
+        panic!("the account has no second factor");
+    };
+    Ok(Engine::open(
+        &account,
+        &home.join("data"),
+        &home.join("cache"),
+    )?)
+}
+
+fn change(target: Target, groups: &[&str]) -> Change {
+    Change {
+        target,
+        group_ids: groups.iter().map(|id| (*id).to_owned()).collect(),
+    }
+}
+
+#[test]
+#[ignore = "starts an Ente server"]
+fn sorting_faces_end_to_end() -> TestResult {
+    Museum::run_async(|endpoint| async move {
+        let account = create_account(&endpoint, "game").await?;
+        let session = account.session(&endpoint, "test")?;
+        let home = tempfile::tempdir()?;
+        let store = MlStore::open(home.path().join("fixture.db"))?;
+        let (album, key) = create_album(&session, "Beach").await?;
+        let mut both = 0;
+        // Person 0 is in four pictures, 1 in three, 2 in two and 3 in one.
+        for (at, people) in [&[0, 1][..], &[0, 1], &[0, 2], &[0], &[1, 2], &[3]]
+            .iter()
+            .enumerate()
+        {
+            let id = add_photo(&session, &store, album, &key, &format!("{at}.jpg"), people).await?;
+            if at == 0 {
+                both = id;
+            }
+        }
+
+        let phone = device(&endpoint, &account, &home.path().join("phone")).await?;
+        let refused: AppError = phone.sync(|_, _, _| {}).await.unwrap_err().into();
+        assert_eq!(refused.kind, ErrorKind::ConsentRequired);
+        phone.give_consent().await?;
+        phone.sync(|_, _, _| {}).await?;
+
+        let groups = phone.groups(1)?;
+        let sizes: Vec<usize> = groups.iter().map(|group| group.photos).collect();
+        assert_eq!(sizes, [4, 3, 2, 1]);
+        assert_eq!(phone.groups(2)?.len(), 3);
+        let ids: Vec<&str> = groups.iter().map(|group| group.id.as_str()).collect();
+
+        let status = phone.status()?;
+        assert_eq!(status.files, 6);
+        assert_eq!(status.files_with_face_data, 6);
+        assert_eq!(status.files_missing_face_data, 0);
+        assert_eq!(status.unsorted_groups, 4);
+
+        // One group circles one face per picture, merged groups circle both.
+        let photos = phone.group_photos(&[ids[0].into()])?;
+        assert_eq!(photos.len(), 4);
+        assert!(photos.iter().all(|photo| photo.faces.len() == 1));
+        assert_eq!(photos[0].file.albums, ["Beach"]);
+        let merged = phone.group_photos(&[ids[0].into(), ids[1].into()])?;
+        let shared = merged.iter().find(|photo| photo.file.id == both).unwrap();
+        assert_eq!(shared.faces.len(), 2);
+
+        // The fixture's thumbnail is not a picture, so this uses the original.
+        let face = phone.group_face(ids[0]).await?;
+        assert!(image::open(face)?.width() > 0);
+        let photo = image::open(phone.photo(both).await?)?;
+        assert_eq!((photo.width(), photo.height()), (800, 600));
+
+        // A second device, synced before the first one saves anything.
+        let tablet = device(&endpoint, &account, &home.path().join("tablet")).await?;
+        tablet.sync(|_, _, _| {}).await?;
+        assert_eq!(tablet.groups(1)?.len(), 4);
+        assert_eq!(
+            phone.people()?.len(),
+            0,
+            "nothing is sent before the review"
+        );
+
+        let ann = Target::NewPerson {
+            name: "Ann ".into(),
+        };
+        let first = change(ann, &ids[..1]);
+        assert_eq!(phone.apply(&first).await?, Applied::Saved);
+        assert_eq!(phone.apply(&first).await?, Applied::AlreadySorted);
+        assert_eq!(
+            phone.apply(&change(Target::Ignore, &ids[3..])).await?,
+            Applied::Saved
+        );
+
+        let people = phone.people()?;
+        assert_eq!(people.len(), 1);
+        assert_eq!((people[0].name.as_str(), people[0].photos), ("Ann", 4));
+        assert_eq!(phone.status()?.ignored, 1);
+        assert!(phone.person_face(&people[0].id).await?.exists());
+        assert_eq!(phone.groups(1)?.len(), 2);
+
+        // The tablet finds out while saving: it adds to the same person, and
+        // cannot sort faces again that the phone has already sorted.
+        let stale: Vec<String> = tablet
+            .groups(1)?
+            .into_iter()
+            .map(|group| group.id)
+            .collect();
+        let ann = Target::ExistingPerson {
+            id: people[0].id.clone(),
+        };
+        assert_eq!(
+            tablet.apply(&change(ann.clone(), &[&stale[0]])).await?,
+            Applied::AlreadySorted
+        );
+        assert_eq!(
+            tablet.apply(&change(ann, &[&stale[1]])).await?,
+            Applied::Saved
+        );
+
+        phone.sync(|_, _, _| {}).await?;
+        assert_eq!(phone.people()?[0].photos, 5);
+        assert_eq!(phone.groups(1)?.len(), 1);
+
+        // Clearing the caches loses nothing that is on the server.
+        phone.regroup().await?;
+        assert_eq!(phone.groups(1)?.len(), 1);
+        phone.clear_pictures()?;
+        phone.reset_face_data().await?;
+        assert_eq!(phone.groups(1)?.len(), 0);
+        phone.sync(|_, _, _| {}).await?;
+        assert_eq!(phone.groups(1)?.len(), 1);
+        assert_eq!(phone.people()?[0].photos, 5);
+
+        phone.logout().await?;
+        assert!(
+            !home
+                .path()
+                .join("phone/data/accounts")
+                .join(account.user_id.to_string())
+                .exists()
+        );
+        let expired: AppError = phone.consent().await.unwrap_err().into();
+        assert_eq!(expired.kind, ErrorKind::SessionExpired);
+        Ok(())
+    })
+}

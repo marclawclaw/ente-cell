@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.library'
+}
+
+group 'io.github.marclawclaw.people_game.rust'
+version '1.0'
+
+android {
+    namespace 'io.github.marclawclaw.people_game.rust'
+    compileSdk rootProject.project(":app").android.compileSdk
+
+    defaultConfig {
+        minSdkVersion 26
+    }
+}
+
+apply from: "../../cargokit/gradle/plugin.gradle"
+cargokit {
+    manifestDir = "../../rust"
+    libname = "people_game"
+}

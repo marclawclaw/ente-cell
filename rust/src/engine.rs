@@ -1,0 +1,601 @@
+//! Ties everything together for one logged in account.
+
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use anyhow::{Context, Result, bail};
+use ente_core::Session;
+use ente_ml::face::thumbnail::FaceBox;
+use ente_photos::{
+    ml_consent,
+    ml_db::{FACE_ML_VERSION, FaceRow},
+    ml_store::MlStore,
+    people::Cluster,
+};
+use serde_json::json;
+use tokio::sync::{Mutex, Semaphore};
+
+use crate::{
+    account::StoredAccount,
+    error::ConsentRequired,
+    indexing::{self, Indexer},
+    library::{FileInfo, Library},
+    ml, people,
+    photos::{PhotoCache, blocking, directory_size},
+};
+
+/// Pictures handled at once. Each can take a lot of memory while decoding.
+const PARALLEL_PICTURES: usize = 3;
+/// How many faces of a group to try before giving up on showing it.
+const COVER_ATTEMPTS: i64 = 5;
+const UPDATE_ATTEMPTS: usize = 3;
+
+pub struct Engine {
+    account: StoredAccount,
+    session: Session,
+    library: Library,
+    store: MlStore,
+    pictures: PhotoCache,
+    data: PathBuf,
+    models: PathBuf,
+    /// Held by anything that changes local data, so that they do not interleave.
+    busy: Mutex<()>,
+    cancelled: AtomicBool,
+    downloads: Semaphore,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncStage {
+    Albums,
+    FaceData,
+    People,
+    Grouping,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Status {
+    /// Visible pictures and videos of this user.
+    pub files: usize,
+    pub files_with_face_data: usize,
+    pub files_missing_face_data: usize,
+    /// Known to have face data that is still to be downloaded.
+    pub files_to_download: usize,
+    pub files_failed: usize,
+    pub unsorted_groups: usize,
+    pub people: usize,
+    pub ignored: usize,
+    pub models_ready: bool,
+    pub picture_cache_bytes: u64,
+    pub face_data_bytes: u64,
+    pub model_bytes: u64,
+}
+
+/// Faces that belong together but have no person yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FaceGroup {
+    pub id: String,
+    pub faces: usize,
+    pub photos: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonInfo {
+    pub id: String,
+    pub name: String,
+    pub photos: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupPhoto {
+    pub file: FileInfo,
+    /// Where the faces of the asked for groups are. Usually one per picture, but
+    /// merged groups can share a picture.
+    pub faces: Vec<FaceBounds>,
+}
+
+/// Fractions of the picture's width and height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FaceBounds {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    NewPerson { name: String },
+    ExistingPerson { id: String },
+    Ignore,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub target: Target,
+    pub group_ids: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Applied {
+    Saved,
+    /// Nothing was left to do: these faces were given to somebody meanwhile, on
+    /// another device or by an earlier attempt whose answer got lost.
+    AlreadySorted,
+}
+
+impl Engine {
+    pub fn open(account_json: &str, data: &Path, cache: &Path) -> Result<Arc<Self>> {
+        let account = StoredAccount::from_json(account_json)?;
+        let session = account.session()?;
+        let user = account.user_id.to_string();
+        let data_root = data.to_owned();
+        let data = data.join("accounts").join(&user);
+        fs::create_dir_all(&data)?;
+        Ok(Arc::new(Self {
+            session,
+            library: Library::open(&data.join("library.db"))?,
+            store: MlStore::open(data.join("faces.db"))?,
+            pictures: PhotoCache::open(cache.join("pictures").join(&user))?,
+            models: indexing::models_directory(&data_root),
+            data,
+            account,
+            busy: Mutex::new(()),
+            cancelled: AtomicBool::new(false),
+            downloads: Semaphore::new(PARALLEL_PICTURES),
+        }))
+    }
+
+    pub fn email(&self) -> &str {
+        &self.account.email
+    }
+
+    /// Whether the user turned on face recognition, in this or an Ente app.
+    pub async fn consent(&self) -> Result<bool> {
+        Ok(ml_consent::granted(&self.session).await?)
+    }
+
+    pub async fn give_consent(&self) -> Result<()> {
+        self.session
+            .api
+            .post("/remote-store/update")
+            .json(&json!({"key": "faceSearchEnabled", "value": "true"}))
+            .send()
+            .await?
+            .error_for_code()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn sync(
+        self: &Arc<Self>,
+        progress: impl Fn(SyncStage, usize, usize) + Send + Sync + 'static,
+    ) -> Result<()> {
+        let _busy = self.busy.lock().await;
+        if !self.consent().await? {
+            bail!(ConsentRequired);
+        }
+        let progress = Arc::new(progress);
+        progress(SyncStage::Albums, 0, 0);
+        self.library
+            .sync(&self.session, |done, total| {
+                progress(SyncStage::Albums, done, total);
+            })
+            .await?;
+        progress(SyncStage::FaceData, 0, 0);
+        ml::pull_status(&self.session, &self.library, &self.store).await?;
+        ml::download(&self.session, &self.library, &self.store, |done, total| {
+            progress(SyncStage::FaceData, done, total);
+        })
+        .await?;
+        progress(SyncStage::People, 0, 0);
+        people::sync(&self.session, &self.library).await?;
+        progress(SyncStage::Grouping, 0, 0);
+        let engine = self.clone();
+        blocking(move || {
+            engine.link_people()?;
+            engine.group(&*progress)
+        })
+        .await
+    }
+
+    /// Makes the local groups agree with the people last read from the server.
+    fn link_people(&self) -> Result<()> {
+        let records = people::records(&self.library)?;
+        let db = self.store.db();
+        let links = ml::merge_links(
+            db.get_all_cluster_id_to_face_ids()?,
+            &db.get_cluster_id_to_person_id()?,
+            people::links(&records),
+            &people::rejected(&records),
+        );
+        Ok(self.store.replace_person_links(&links)?)
+    }
+
+    fn group(&self, progress: &(dyn Fn(SyncStage, usize, usize) + Send + Sync)) -> Result<()> {
+        let rejected = people::rejected(&people::records(&self.library)?);
+        ml::cluster(&self.library, &self.store, rejected, |done, total| {
+            progress(SyncStage::Grouping, done, total);
+        })
+    }
+
+    /// Runs face recognition here for files that have none. Returns how many were
+    /// processed; new faces are grouped before it returns.
+    pub async fn index(
+        self: &Arc<Self>,
+        progress: impl Fn(indexing::Progress) + Send + Sync,
+    ) -> Result<usize> {
+        let _busy = self.busy.lock().await;
+        if !self.consent().await? {
+            bail!(ConsentRequired);
+        }
+        self.cancelled.store(false, Ordering::Relaxed);
+        let result = Indexer {
+            session: &self.session,
+            library: &self.library,
+            store: &self.store,
+            models: &self.models,
+            temporary: &self.data,
+            cancelled: &self.cancelled,
+        }
+        .run(progress)
+        .await;
+        // Also after a failure: what was done until then counts.
+        let engine = self.clone();
+        blocking(move || engine.group(&|_, _, _| {})).await?;
+        result
+    }
+
+    pub fn cancel_indexing(&self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
+
+    pub fn status(&self) -> Result<Status> {
+        let visible = self.library.visible_ids()?;
+        let missing = indexing::missing(&self.library, &self.store, self.account.user_id)?;
+        let with_faces = self
+            .store
+            .db()
+            .face_indexed_file_ids(FACE_ML_VERSION)?
+            .into_keys()
+            .filter(|id| visible.contains(id))
+            .count();
+        let records = people::records(&self.library)?;
+        let ignored = records.iter().filter(|record| record.person.hidden).count();
+        let to_download =
+            self.library
+                .db()
+                .query_row("SELECT count(*) FROM ml_pending", [], |row| {
+                    row.get::<_, i64>(0)
+                })? as usize;
+        Ok(Status {
+            files: self.library.count_owned(self.account.user_id)?,
+            files_with_face_data: with_faces,
+            files_missing_face_data: missing.len(),
+            files_to_download: to_download,
+            files_failed: self.library.count_failures()?,
+            unsorted_groups: self.groups(1)?.len(),
+            people: records.len() - ignored,
+            ignored,
+            models_ready: indexing::models_ready(&self.models),
+            picture_cache_bytes: self.pictures.size(),
+            face_data_bytes: directory_size(&self.data),
+            model_bytes: directory_size(&self.models),
+        })
+    }
+
+    /// Unsorted groups seen in at least `min_photos` visible pictures, biggest first.
+    pub fn groups(&self, min_photos: usize) -> Result<Vec<FaceGroup>> {
+        let db = self.store.db();
+        let named = db.get_cluster_id_to_person_id()?;
+        // A lone face too blurry to recognise. Ente's app hides these as well.
+        let bad = db.get_bad_face_singleton_cluster_ids()?;
+        let visible = self.library.visible_ids()?;
+        let mut groups: Vec<FaceGroup> = db
+            .get_all_cluster_id_to_face_ids()?
+            .into_iter()
+            .filter(|(id, _)| !named.contains_key(id) && !bad.contains(id))
+            .filter_map(|(id, face_ids)| {
+                let files: Vec<i64> = face_ids
+                    .iter()
+                    .filter_map(|face_id| file_id_of(face_id))
+                    .filter(|file_id| visible.contains(file_id))
+                    .collect();
+                let photos = files.iter().collect::<HashSet<_>>().len();
+                (photos >= min_photos.max(1)).then_some(FaceGroup {
+                    id,
+                    faces: files.len(),
+                    photos,
+                })
+            })
+            .collect();
+        groups.sort_by(|a, b| (b.photos, &a.id).cmp(&(a.photos, &b.id)));
+        Ok(groups)
+    }
+
+    /// People that can be picked in the review, most pictures first.
+    pub fn people(&self) -> Result<Vec<PersonInfo>> {
+        let visible = self.library.visible_ids()?;
+        let mut people: Vec<PersonInfo> = people::records(&self.library)?
+            .into_iter()
+            .filter(|record| !record.person.hidden && record.person.is_named())
+            .map(|record| PersonInfo {
+                photos: record
+                    .person
+                    .file_ids()
+                    .iter()
+                    .filter(|id| visible.contains(id))
+                    .count(),
+                id: record.id,
+                name: record.person.name,
+            })
+            .collect();
+        people.sort_by(|a, b| {
+            (b.photos, a.name.to_lowercase(), &a.id).cmp(&(a.photos, b.name.to_lowercase(), &b.id))
+        });
+        Ok(people)
+    }
+
+    pub async fn group_face(&self, group_id: &str) -> Result<PathBuf> {
+        let faces = self
+            .store
+            .db()
+            .get_face_ids_for_cluster_ordered_by_score(group_id, COVER_ATTEMPTS)?;
+        self.first_face(faces).await
+    }
+
+    pub async fn person_face(&self, person_id: &str) -> Result<PathBuf> {
+        let record = people::records(&self.library)?
+            .into_iter()
+            .find(|record| record.id == person_id)
+            .context("this person no longer exists")?;
+        let document: serde_json::Value = serde_json::from_str(&record.data)?;
+        let mut faces: Vec<String> = document["avatarFaceID"]
+            .as_str()
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+        for cluster in &record.person.clusters {
+            faces.extend(
+                self.store
+                    .db()
+                    .get_face_ids_for_cluster_ordered_by_score(&cluster.id, 1)?,
+            );
+        }
+        self.first_face(faces).await
+    }
+
+    async fn first_face(&self, face_ids: Vec<String>) -> Result<PathBuf> {
+        let mut last_error = None;
+        let visible = self.library.visible_ids()?;
+        for face_id in face_ids {
+            if !file_id_of(&face_id).is_some_and(|id| visible.contains(&id)) {
+                continue;
+            }
+            match self.face(&face_id).await {
+                Ok(path) => return Ok(path),
+                Err(error) => last_error = Some(error),
+            }
+        }
+        Err(last_error.unwrap_or_else(|| anyhow::anyhow!("there is no face to show")))
+    }
+
+    async fn face(&self, face_id: &str) -> Result<PathBuf> {
+        if let Some(path) = self.pictures.cached_face(face_id) {
+            return Ok(path);
+        }
+        let file_id = file_id_of(face_id).context("the face has no file")?;
+        let row = self
+            .faces_in(&[file_id])?
+            .into_iter()
+            .find(|row| row.face_id == face_id)
+            .context("the face is no longer known")?;
+        let bounds = row.detection()?.bounds;
+        let source = self
+            .library
+            .source(file_id)?
+            .context("the picture no longer exists")?;
+        let _permit = self.downloads.acquire().await?;
+        self.pictures
+            .face(
+                &self.session,
+                &source,
+                face_id,
+                FaceBox {
+                    x: bounds.x as f32,
+                    y: bounds.y as f32,
+                    width: bounds.width as f32,
+                    height: bounds.height as f32,
+                },
+            )
+            .await
+    }
+
+    fn faces_in(&self, file_ids: &[i64]) -> Result<Vec<FaceRow>> {
+        Ok(self
+            .store
+            .db()
+            .get_faces_for_file_ids(file_ids, FACE_ML_VERSION)?)
+    }
+
+    /// The pictures of one or more groups, newest first.
+    pub fn group_photos(&self, group_ids: &[String]) -> Result<Vec<GroupPhoto>> {
+        let mut face_ids = HashSet::new();
+        for id in group_ids {
+            face_ids.extend(self.store.db().get_face_ids_for_cluster(id)?);
+        }
+        let file_ids: Vec<i64> = face_ids
+            .iter()
+            .filter_map(|face_id| file_id_of(face_id))
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let mut boxes: HashMap<i64, Vec<FaceBounds>> = HashMap::new();
+        for row in self.faces_in(&file_ids)? {
+            if !face_ids.contains(&row.face_id) {
+                continue;
+            }
+            if let Ok(detection) = row.detection() {
+                boxes.entry(row.file_id).or_default().push(FaceBounds {
+                    x: detection.bounds.x as f32,
+                    y: detection.bounds.y as f32,
+                    width: detection.bounds.width as f32,
+                    height: detection.bounds.height as f32,
+                });
+            }
+        }
+        Ok(self
+            .library
+            .infos(&file_ids)?
+            .into_iter()
+            .map(|file| GroupPhoto {
+                faces: boxes.remove(&file.id).unwrap_or_default(),
+                file,
+            })
+            .collect())
+    }
+
+    pub async fn thumbnail(&self, file_id: i64) -> Result<PathBuf> {
+        let source = self
+            .library
+            .source(file_id)?
+            .context("the picture no longer exists")?;
+        let _permit = self.downloads.acquire().await?;
+        self.pictures.thumbnail(&self.session, &source).await
+    }
+
+    pub async fn photo(&self, file_id: i64) -> Result<PathBuf> {
+        let source = self
+            .library
+            .source(file_id)?
+            .context("the picture no longer exists")?;
+        let _permit = self.downloads.acquire().await?;
+        self.pictures.photo(&self.session, &source).await
+    }
+
+    /// Pushes one reviewed decision to Ente. This is the only place that changes
+    /// people on the server.
+    pub async fn apply(&self, change: &Change) -> Result<Applied> {
+        let _busy = self.busy.lock().await;
+        for _ in 0..UPDATE_ATTEMPTS {
+            people::sync(&self.session, &self.library).await?;
+            self.link_people()?;
+            let clusters = self.unsorted(&change.group_ids)?;
+            if clusters.is_empty() {
+                return Ok(Applied::AlreadySorted);
+            }
+            match &change.target {
+                Target::NewPerson { name } => {
+                    let name = name.trim();
+                    anyhow::ensure!(!name.is_empty(), "a new person needs a name");
+                    let person = people::new_person(name, false, &clusters);
+                    people::create(&self.session, &person).await?;
+                }
+                Target::Ignore => {
+                    let person = people::new_person("", true, &clusters);
+                    people::create(&self.session, &person).await?;
+                }
+                Target::ExistingPerson { id } => {
+                    let record = people::records(&self.library)?
+                        .into_iter()
+                        .find(|record| record.id == *id)
+                        .context("this person was deleted on another device")?;
+                    let person = people::with_clusters(&record.data, &clusters)?;
+                    if people::update(&self.session, &record, &person).await?
+                        == people::Updated::Conflict
+                    {
+                        continue;
+                    }
+                }
+            }
+            // The change is saved. Failing to read it back must not make it look
+            // otherwise; the next sync will catch up.
+            match people::sync(&self.session, &self.library).await {
+                Ok(()) => self.link_people()?,
+                Err(error) => log::warn!("saved, but could not read back: {error:#}"),
+            }
+            return Ok(Applied::Saved);
+        }
+        bail!("this person keeps changing on another device; try again")
+    }
+
+    /// The given groups with their faces, without those that have a person.
+    fn unsorted(&self, group_ids: &[String]) -> Result<Vec<Cluster>> {
+        let db = self.store.db();
+        let named = db.get_cluster_id_to_person_id()?;
+        let mut clusters = BTreeMap::new();
+        for id in group_ids {
+            if named.contains_key(id) {
+                continue;
+            }
+            let mut face_ids = db.get_face_ids_for_cluster(id)?;
+            if !face_ids.is_empty() {
+                face_ids.sort();
+                clusters.insert(id.clone(), face_ids);
+            }
+        }
+        Ok(clusters
+            .into_iter()
+            .map(|(id, face_ids)| Cluster { id, face_ids })
+            .collect())
+    }
+
+    pub fn prune_pictures(&self, limit_bytes: u64) -> Result<()> {
+        self.pictures.prune(limit_bytes)
+    }
+
+    pub fn clear_pictures(&self) -> Result<()> {
+        self.pictures.clear()
+    }
+
+    /// Throws away the groups made here and makes them again. People stay.
+    pub async fn regroup(self: &Arc<Self>) -> Result<()> {
+        let _busy = self.busy.lock().await;
+        let engine = self.clone();
+        blocking(move || {
+            let records = people::records(&engine.library)?;
+            engine
+                .store
+                .replace_person_links(&people::links(&records))?;
+            engine.group(&|_, _, _| {})
+        })
+        .await
+    }
+
+    /// Forgets downloaded face data. The next sync gets it again from Ente.
+    pub async fn reset_face_data(&self) -> Result<()> {
+        let _busy = self.busy.lock().await;
+        ml::reset(&self.library, &self.store)
+    }
+
+    pub async fn delete_models(&self) -> Result<()> {
+        let _busy = self.busy.lock().await;
+        indexing::delete_models(&self.models)
+    }
+
+    /// Ends the session on the server if it can be reached, and always deletes
+    /// what is stored here. The engine must not be used afterwards.
+    pub async fn logout(&self) -> Result<()> {
+        self.cancel_indexing();
+        let _busy = self.busy.lock().await;
+        if let Err(error) = self.account.logout().await {
+            log::warn!("the server could not be told about the logout: {error:#}");
+        }
+        self.pictures.clear()?;
+        self.store.clear_all()?;
+        self.store.release()?;
+        fs::remove_dir_all(&self.data)?;
+        Ok(())
+    }
+}
+
+/// Face IDs start with the ID of their file.
+fn file_id_of(face_id: &str) -> Option<i64> {
+    face_id.split_once('_')?.0.parse().ok()
+}
