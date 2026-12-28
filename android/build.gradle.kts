@@ -16,6 +16,14 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
+    // Some plugins ask for an older SDK than their own dependencies allow.
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<com.android.build.api.variant.LibraryAndroidComponentsExtension> {
+            finalizeDsl { if ((it.compileSdk ?: 0) < 36) it.compileSdk = 36 }
+        }
+    }
+}
+subprojects {
     project.evaluationDependsOn(":app")
 }
 
