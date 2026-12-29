@@ -1,6 +1,7 @@
 import '../src/rust/api/engine.dart';
 import '../src/rust/engine.dart';
 import '../src/rust/error.dart';
+import 'connection.dart';
 
 export '../src/rust/api/engine.dart' hide GameEngine;
 export '../src/rust/engine.dart';
@@ -48,16 +49,9 @@ class RustBackend implements Backend {
   RustBackend(this._engine);
 
   final GameEngine _engine;
-  final Map<String, Future<String>> _fetching = {};
 
   /// A picture asked for again while it is on its way is not fetched twice.
-  Future<String> _once(String what, Future<String> Function() fetch) =>
-      _fetching.putIfAbsent(
-        what,
-        () => fetch().whenComplete(() {
-          _fetching.remove(what);
-        }),
-      );
+  final _once = SharedFetches();
 
   @override
   String get email => _engine.email();

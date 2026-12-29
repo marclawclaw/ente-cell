@@ -12,7 +12,10 @@ use ente_image::{BoundedDecodeOptions, ImageInput, decode_bounded, image_compres
 use ente_ml::face::thumbnail::{FaceBox, generate_face_thumbnails};
 use serde::Deserialize;
 
-use crate::library::{MediaKind, Source};
+use crate::{
+    error::is_offline,
+    library::{MediaKind, Source},
+};
 
 const THUMBNAILS: &str = "thumbnails";
 const PHOTOS: &str = "photos";
@@ -126,6 +129,9 @@ impl PhotoCache {
             };
             match (cut.await, from_thumbnail) {
                 (Ok((jpeg, _)), _) => jpeg,
+                // Kept as the face from now on, so only if there is no hope of a
+                // better one.
+                (Err(error), _) if is_offline(&error) => return Err(error),
                 // A blurry face is better than none.
                 (Err(_), Ok((jpeg, _))) => jpeg,
                 (Err(error), Err(_)) => return Err(error),

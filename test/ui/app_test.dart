@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:people_game/app.dart';
 import 'package:people_game/data/backend.dart';
+import 'package:people_game/data/connection.dart';
 import 'package:people_game/data/preloader.dart';
+import 'package:people_game/data/processing.dart';
 import 'package:people_game/data/settings.dart';
 import 'package:people_game/data/unsaved.dart';
 import 'package:people_game/game/clock.dart';
@@ -881,5 +883,103 @@ void main() {
     expect(asked, 6);
     expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  void go(WidgetTester tester, List<AppLifecycleState> states) =>
+      states.forEach(tester.binding.handleAppLifecycleStateChanged);
+  const leave = [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ];
+  const comeBack = [
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ];
+
+  testWidgets('what fails while the user is away is done again on return', (
+    tester,
+  ) async {
+    var tries = 0;
+    var gate = Completer<String>();
+    Object? outcome;
+    final fetches = SharedFetches();
+    Future<String> fetch() {
+      tries++;
+      return gate.future;
+    }
+
+    fetches('a', fetch).then((path) => outcome = path).ignore();
+    fetches('a', fetch).ignore();
+    go(tester, leave);
+    gate.completeError(offline);
+    gate = Completer();
+    await tester.pump(const Duration(hours: 1));
+    expect((tries, outcome), (1, null));
+
+    // Also when it fails only after the return, and when the user leaves again.
+    go(tester, comeBack);
+    await tester.pump();
+    expect(tries, 2);
+    go(tester, leave);
+    go(tester, comeBack);
+    gate.completeError(offline);
+    gate = Completer()..complete('path');
+    await tester.pump();
+    await tester.pump();
+    expect((tries, outcome), (3, 'path'));
+  });
+
+  testWidgets('other failures are passed on', (tester) async {
+    const refused = AppError(kind: ErrorKind.other, message: 'no');
+    await expectLater(
+      despiteLeaving(() => Future<void>.error(offline)),
+      throwsA(offline),
+    );
+    go(tester, leave);
+    await expectLater(
+      despiteLeaving(() => Future<void>.error(refused)),
+      throwsA(refused),
+    );
+    go(tester, comeBack);
+  });
+
+  testWidgets('a sync goes on when the player comes back', (tester) async {
+    backend.syncErrors.addAll([offline, offline]);
+    final processing = Processing(backend, settings);
+    go(tester, leave);
+    final done = processing.sync();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(processing.isBusy, isTrue);
+    expect(processing.error, isNull);
+    go(tester, comeBack);
+    await done;
+    expect(processing.isBusy, isFalse);
+    expect((processing.error, processing.syncFailed), (null, false));
+    expect(backend.calls.where((call) => call == 'sync'), hasLength(3));
+  });
+
+  testWidgets('a picture that could not be loaded is tried again', (
+    tester,
+  ) async {
+    final gate = backend.photoGate = Completer<void>();
+    phone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhotoScreen(backend: backend, groupIds: const ['g0']),
+      ),
+    );
+    await tester.pump();
+    gate.completeError(offline);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Only a preview could be loaded.'), findsOneWidget);
+    backend.photoGate = null;
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.text('Only a preview could be loaded.'), findsNothing);
   });
 }

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/connection.dart';
+
 /// Turns the path of a picture into an image. Tests replace it.
 ImageProvider Function(String path) imageFrom = (path) => FileImage(File(path));
 
@@ -49,19 +51,13 @@ class FetchedImage extends StatefulWidget {
 }
 
 class _FetchedImageState extends State<FetchedImage> {
-  static const _pause = Duration(seconds: 10);
-  static const _mostTries = 5;
-
   String? _path, _quick;
-  bool _failed = false, _loading = false;
-  int _tries = 0;
-  Timer? _again;
-  late final AppLifecycleListener _lifecycle;
+  bool _failed = false;
+  late PatientFetch _fetch;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _resumed);
     _load();
   }
 
@@ -69,28 +65,16 @@ class _FetchedImageState extends State<FetchedImage> {
   void didUpdateWidget(FetchedImage old) {
     super.didUpdateWidget(old);
     if (old.id == widget.id) return;
-    _again?.cancel();
+    _fetch.dispose();
     _path = _quick = null;
     _failed = false;
-    _tries = 0;
     _load();
   }
 
   @override
   void dispose() {
-    _lifecycle.dispose();
-    _again?.cancel();
+    _fetch.dispose();
     super.dispose();
-  }
-
-  /// Android cuts the connection of an app in the background, so the tries made
-  /// there do not count.
-  void _resumed() {
-    final waiting = _failed && !_loading;
-    _tries = 0;
-    if (!waiting) return;
-    _again?.cancel();
-    _load();
   }
 
   void _load() {
@@ -102,25 +86,18 @@ class _FetchedImageState extends State<FetchedImage> {
       building ? change() : setState(change);
     }
 
-    _tries++;
-    _loading = true;
-    if (_quick == null) {
-      widget.fetchQuick?.call().then(
-        (path) => update(() => _quick = path),
-        onError: (_) {}, // The picture itself may still come.
-      );
-    }
-    widget.fetch().then(
-      (path) => update(() {
-        _path = path;
-        _failed = _loading = false;
-      }),
-      onError: (_) => update(() {
-        _failed = true;
-        _loading = false;
-        // Often only the connection was gone for a moment.
-        if (_tries < _mostTries) _again = Timer(_pause, _load);
-      }),
+    _fetch = PatientFetch(
+      () {
+        if (_quick == null) {
+          widget.fetchQuick?.call().then(
+            (path) => update(() => _quick = path),
+            onError: (_) {}, // The picture itself may still come.
+          );
+        }
+        return widget.fetch();
+      },
+      onPath: (path) => update(() => _path = path),
+      onFailure: () => update(() => _failed = true),
     );
     building = false;
   }

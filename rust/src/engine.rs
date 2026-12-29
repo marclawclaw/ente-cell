@@ -25,7 +25,7 @@ use tokio::sync::{Mutex, Semaphore};
 
 use crate::{
     account::StoredAccount,
-    error::ConsentRequired,
+    error::{ConsentRequired, is_offline},
     indexing::{self, Indexer},
     library::{FileInfo, Library},
     ml, people,
@@ -479,6 +479,10 @@ impl Engine {
                 Ok(path) => return Ok(path),
                 Err(error) => {
                     log::warn!("face {face_id} cannot be shown: {error:#}");
+                    // The other faces would fail as well, only slower.
+                    if is_offline(&error) {
+                        return Err(error);
+                    }
                     last_error = Some(error);
                 }
             }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/backend.dart';
+import '../data/device.dart';
 import '../src/rust/account.dart';
 import '../src/rust/api/login.dart';
 
@@ -65,7 +66,12 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _do(Future<NextStep?> Function() work) async {
+  /// Goes on while the user gets a code from another app. It is not repeated if it
+  /// fails all the same: a code only works once.
+  Future<void> _do(Future<NextStep?> Function() work) =>
+      _show(() => Device.keepRunning(work));
+
+  Future<void> _show(Future<NextStep?> Function() work) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -125,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     return null;
   });
 
-  void _checkPasskey() => _do(() => _attempt!.checkPasskey());
+  void _checkPasskey() => _show(() => _attempt!.checkPasskey());
 
   void _stopWaiting() {
     _waitingForPasskey = false;

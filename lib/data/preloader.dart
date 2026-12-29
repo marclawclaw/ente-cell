@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'backend.dart';
+import 'connection.dart';
 
 typedef _Job = ({
   /// None for the face of a person, which every game needs in the end.
@@ -110,9 +111,6 @@ class Preloader {
     }
   }
 
-  static bool _isOffline(Object error) =>
-      error is AppError && error.kind == ErrorKind.offline;
-
   Future<void> _loadPictures(String groupId) async {
     final photos = await backend.groupPhotos([groupId]);
     if (photos.isEmpty) return;
@@ -120,7 +118,7 @@ class Preloader {
       try {
         await backend.thumbnail(photo.fileId);
       } catch (error) {
-        if (_isOffline(error)) rethrow;
+        if (isOffline(error)) rethrow;
         // Some files have none. The others are still worth fetching.
       }
     }
@@ -146,7 +144,7 @@ class Preloader {
     } catch (error) {
       // Shown, or tried again, where the picture is needed. Without a connection
       // the others would fail as well, only slower.
-      if (_isOffline(error)) _drop((_) => true);
+      if (isOffline(error)) _drop((_) => true);
     }
     job.done.complete(worked);
   }

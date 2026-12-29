@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'backend.dart';
+import 'connection.dart';
 import 'device.dart';
 import 'settings.dart';
 import 'unsaved.dart';
@@ -53,7 +54,7 @@ class Processing extends ChangeNotifier {
     try {
       await _syncOnce();
     } on AppError catch (failure) {
-      if (failure.kind != ErrorKind.offline) rethrow;
+      if (!isOffline(failure)) rethrow;
       // Often a hiccup, as when the phone changes networks. What was read until
       // then is kept.
       _report('Trying to reach Ente again', 0, 0);
@@ -114,7 +115,7 @@ class Processing extends ChangeNotifier {
   /// Turns on face recognition for the account, then reads the library.
   Future<void> giveConsent() async {
     try {
-      await backend.giveConsent();
+      await despiteLeaving(() => Device.keepRunning(backend.giveConsent));
       needsConsent = false;
     } catch (failure) {
       error = describeError(failure);
@@ -169,7 +170,8 @@ class Processing extends ChangeNotifier {
     progress = null;
     notifyListeners();
     try {
-      await Device.keepRunning(work);
+      // Nothing is kept running while it waits for the user.
+      await despiteLeaving(() => Device.keepRunning(work));
     } catch (failure) {
       if (failure is AppError && failure.kind == ErrorKind.consentRequired) {
         needsConsent = true;

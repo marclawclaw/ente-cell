@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/backend.dart';
+import '../data/connection.dart';
 import 'common.dart';
 
 /// The pictures a face was found in. A tap goes back.
@@ -148,17 +149,23 @@ class _PictureState extends State<_Picture> {
   ImageInfo? _image;
   bool _sharp = false;
   bool _failed = false;
+  late final PatientFetch _fetch;
   final List<(ImageStream, ImageStreamListener)> _streams = [];
 
   @override
   void initState() {
     super.initState();
     _view.addListener(_reportZoom);
-    _load();
+    _fetch = PatientFetch(
+      _load,
+      onPath: (path) => _show(path, sharp: true),
+      onFailure: _fail,
+    );
   }
 
   @override
   void dispose() {
+    _fetch.dispose();
     for (final (stream, listener) in _streams) {
       stream.removeListener(listener);
     }
@@ -173,14 +180,14 @@ class _PictureState extends State<_Picture> {
   }
 
   /// The thumbnail is there quickly; the picture itself takes its place.
-  void _load() {
+  Future<String> _load() {
     final id = widget.photo.fileId;
-    widget.backend
-        .thumbnail(id)
-        .then((path) => _show(path, sharp: false), onError: (_) {});
-    widget.backend
-        .photo(id)
-        .then((path) => _show(path, sharp: true), onError: (_) => _fail());
+    if (_image == null) {
+      widget.backend
+          .thumbnail(id)
+          .then((path) => _show(path, sharp: false), onError: (_) {});
+    }
+    return widget.backend.photo(id);
   }
 
   void _fail() {

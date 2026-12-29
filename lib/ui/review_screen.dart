@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/backend.dart';
+import '../data/connection.dart';
 import '../data/device.dart';
 import '../data/preloader.dart';
 import '../data/settings.dart';
@@ -160,7 +161,7 @@ class _ReviewScreenState extends State<ReviewScreen>
         _failed.add(change);
         _error = describeError(error);
         // Without a connection the others would fail as well, only slower.
-        if (error is AppError && error.kind == ErrorKind.offline) {
+        if (isOffline(error)) {
           _offline = true;
           break;
         }

@@ -40,7 +40,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _sync();
   }
 
-  /// Android may have cut off the network while the user was elsewhere.
+  /// Maybe the user has turned the connection on.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&

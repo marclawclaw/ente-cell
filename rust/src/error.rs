@@ -1,6 +1,7 @@
 //! Turns the many error types below us into something the UI can act on.
 
 use ente_accounts::Error as AccountError;
+use ente_assets::download::Error as DownloadError;
 use ente_core::http;
 use ente_photos::{files, ml_data, people};
 
@@ -46,22 +47,43 @@ impl std::error::Error for ConsentRequired {}
 
 impl From<anyhow::Error> for AppError {
     fn from(error: anyhow::Error) -> Self {
-        let kind = error
-            .chain()
-            .find_map(|cause| {
-                if cause.is::<ConsentRequired>() {
-                    return Some(ErrorKind::ConsentRequired);
-                }
-                if let Some(error) = cause.downcast_ref::<AccountError>() {
-                    return account_kind(error);
-                }
-                http_error(cause).and_then(http_kind)
-            })
-            .unwrap_or(ErrorKind::Other);
+        let kind = kind_of(&error);
         Self {
             kind,
             message: format!("{error:#}"),
         }
+    }
+}
+
+fn kind_of(error: &anyhow::Error) -> ErrorKind {
+    error
+        .chain()
+        .find_map(|cause| {
+            if cause.is::<ConsentRequired>() {
+                return Some(ErrorKind::ConsentRequired);
+            }
+            if let Some(error) = cause.downcast_ref::<AccountError>() {
+                return account_kind(error);
+            }
+            if cause.downcast_ref().is_some_and(is_cut_off) {
+                return Some(ErrorKind::Offline);
+            }
+            http_error(cause).and_then(http_kind)
+        })
+        .unwrap_or(ErrorKind::Other)
+}
+
+pub fn is_offline(error: &anyhow::Error) -> bool {
+    kind_of(error) == ErrorKind::Offline
+}
+
+/// Whether the download of a recognition model lost its connection.
+fn is_cut_off(error: &DownloadError) -> bool {
+    match error {
+        DownloadError::Target { source, .. } => is_cut_off(source),
+        DownloadError::Fallback { single, ranged } => is_cut_off(single) || is_cut_off(ranged),
+        DownloadError::Network(_) => true,
+        _ => false,
     }
 }
 
@@ -101,7 +123,12 @@ fn http_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a ht
 
 fn http_kind(error: &http::Error) -> Option<ErrorKind> {
     match error {
-        http::Error::Network(_) => Some(ErrorKind::Offline),
+        // Otherwise the storage provider answered, but not with the file.
+        http::Error::Network(_)
+            if error.is_retryable() || error.is_connect() || error.is_timeout() =>
+        {
+            Some(ErrorKind::Offline)
+        }
         http::Error::Http { status: 401, .. } | http::Error::Api { status: 401, .. } => {
             Some(ErrorKind::SessionExpired)
         }
@@ -141,6 +168,18 @@ mod tests {
         assert_eq!(
             kind(ente_collections::Error::Http(expired()).into()),
             ErrorKind::SessionExpired
+        );
+        let model = |source| DownloadError::Target {
+            label: "a model".into(),
+            source: Box::new(source),
+        };
+        assert_eq!(
+            kind(model(DownloadError::Network("gone".into())).into()),
+            ErrorKind::Offline
+        );
+        assert_eq!(
+            kind(model(DownloadError::StorageFull).into()),
+            ErrorKind::Other
         );
         assert_eq!(kind(anyhow::anyhow!("else")), ErrorKind::Other);
     }
