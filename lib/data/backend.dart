@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import '../src/rust/api/engine.dart';
 import '../src/rust/engine.dart';
 import '../src/rust/error.dart';
@@ -36,6 +38,9 @@ abstract class Backend {
 
   Future<List<Photo>> groupPhotos(List<String> groupIds);
   Future<Applied> apply(Change change);
+
+  /// Makes a picture a favourite in Ente, or no longer one.
+  Future<Applied> setFavourite(int fileId, bool favourite);
   Future<void> prunePictures(int limitBytes);
   Future<void> clearPictures();
   Future<void> regroup();
@@ -45,7 +50,12 @@ abstract class Backend {
 }
 
 class RustBackend implements Backend {
-  RustBackend(this._engine);
+  RustBackend(this._engine) {
+    // Downloads that were cut off while the user was away may not have noticed.
+    _lifecycle = AppLifecycleListener(onShow: _engine.returned);
+  }
+
+  late final AppLifecycleListener _lifecycle;
 
   final GameEngine _engine;
 
@@ -97,6 +107,9 @@ class RustBackend implements Backend {
   @override
   Future<Applied> apply(Change change) => _engine.apply(change: change);
   @override
+  Future<Applied> setFavourite(int fileId, bool favourite) =>
+      _engine.setFavourite(fileId: fileId, favourite: favourite);
+  @override
   Future<void> prunePictures(int limitBytes) =>
       _engine.prunePictures(limitBytes: BigInt.from(limitBytes));
   @override
@@ -108,7 +121,10 @@ class RustBackend implements Backend {
   @override
   Future<void> deleteModels() => _engine.deleteModels();
   @override
-  Future<void> logout() => _engine.logout();
+  Future<void> logout() {
+    _lifecycle.dispose();
+    return _engine.logout();
+  }
 }
 
 /// Words for an error that make sense to the player.

@@ -17,6 +17,11 @@ class MainActivity : FlutterActivity() {
                         if (on) window.addFlags(flag) else window.clearFlags(flag)
                     }
                     "keepRunning" -> SyncService.set(this, on)
+                    "backgroundUse" -> {
+                        result.success(BackgroundUse.read(this))
+                        return@setMethodCallHandler
+                    }
+                    "fixBackground" -> BackgroundUse.fix(this, call.arguments as String)
                     else -> {
                         result.notImplemented()
                         return@setMethodCallHandler

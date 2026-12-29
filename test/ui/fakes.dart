@@ -68,6 +68,13 @@ class FakeBackend implements Backend {
   final List<Object?> applyErrors = [];
   Applied applyResult = Applied.saved;
 
+  /// The favourites in Ente.
+  final Set<int> favourites = {2};
+  final List<(int, bool)> favouriteCalls = [];
+
+  /// Pictures that somebody else shared.
+  final Set<int> shared = {};
+
   @override
   String get email => 'player@example.org';
   @override
@@ -195,6 +202,8 @@ class FakeBackend implements Backend {
           for (var g = 0; g < groupIds.length; g++)
             FaceBounds(x: 0.2 + g * 0.35, y: 0.3, width: 0.15, height: 0.2),
         ],
+        owned: !shared.contains(i),
+        favourite: favourites.contains(i),
       ),
   ];
   @override
@@ -202,6 +211,15 @@ class FakeBackend implements Backend {
     final error = applyErrors.isEmpty ? null : applyErrors.removeAt(0);
     if (error != null) throw error;
     applied.add(change);
+    return applyResult;
+  }
+
+  @override
+  Future<Applied> setFavourite(int fileId, bool favourite) async {
+    final error = applyErrors.isEmpty ? null : applyErrors.removeAt(0);
+    if (error != null) throw error;
+    favouriteCalls.add((fileId, favourite));
+    favourite ? favourites.add(fileId) : favourites.remove(fileId);
     return applyResult;
   }
 

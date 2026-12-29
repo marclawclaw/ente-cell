@@ -40,6 +40,9 @@ pub struct Photo {
     pub longitude: Option<f64>,
     pub albums: Vec<String>,
     pub faces: Vec<FaceBounds>,
+    /// Whether it belongs to this user, and was not shared by somebody else.
+    pub owned: bool,
+    pub favourite: bool,
 }
 
 /// The last event of a sync is `Done` or `Failed`.
@@ -101,6 +104,12 @@ impl GameEngine {
     #[flutter_rust_bridge::frb(sync)]
     pub fn email(&self) -> String {
         self.inner.email().to_owned()
+    }
+
+    /// To be called when the user comes back to the app.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn returned(&self) -> AppResult<()> {
+        Ok(self.inner.returned()?)
     }
 
     pub async fn consent(&self) -> AppResult<bool> {
@@ -212,6 +221,8 @@ impl GameEngine {
                 longitude: photo.file.longitude,
                 albums: photo.file.albums,
                 faces: photo.faces,
+                owned: photo.file.owned,
+                favourite: photo.file.favourite,
             })
             .collect())
     }
@@ -226,6 +237,10 @@ impl GameEngine {
 
     pub async fn apply(&self, change: Change) -> AppResult<Applied> {
         Ok(self.inner.apply(&change).await?)
+    }
+
+    pub async fn set_favourite(&self, file_id: i64, favourite: bool) -> AppResult<Applied> {
+        Ok(self.inner.set_favourite(file_id, favourite).await?)
     }
 
     pub async fn prune_pictures(&self, limit_bytes: u64) -> AppResult<()> {

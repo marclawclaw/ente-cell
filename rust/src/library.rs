@@ -13,10 +13,10 @@ use ente_core::{
     crypto::{Header, Key},
 };
 use ente_photos::{
-    collections::{self, Collection, Visibility},
+    collections::{self, Collection, Kind as AlbumKind, Visibility},
     files::{self, File, Kind, RemoteFile},
 };
-use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Params, Transaction, params, params_from_iter};
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -27,7 +27,9 @@ const SCHEMA: &str = "
         hidden INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         files_cursor INTEGER NOT NULL DEFAULT 0,
-        files_synced_to INTEGER NOT NULL DEFAULT -1
+        files_synced_to INTEGER NOT NULL DEFAULT -1,
+        owner_id INTEGER,
+        kind TEXT
     );
     CREATE TABLE IF NOT EXISTS files (
         album_id INTEGER NOT NULL,
@@ -92,7 +94,17 @@ pub struct FileInfo {
     pub caption: Option<String>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
+    /// Without that of the favourites.
     pub albums: Vec<String>,
+    /// Whether it belongs to this user, and was not shared by somebody else.
+    pub owned: bool,
+    pub favourite: bool,
+}
+
+/// What is needed to put files into an album.
+pub struct Album {
+    pub id: i64,
+    pub key: Key,
 }
 
 impl Library {
@@ -101,6 +113,7 @@ impl Library {
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "NORMAL")?;
         connection.execute_batch(SCHEMA)?;
+        add_album_kinds(&connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
         })
@@ -135,7 +148,14 @@ impl Library {
         session: &Session,
         mut progress: impl FnMut(usize, usize) + Send,
     ) -> Result<()> {
-        self.sync_albums(session).await?;
+        let since = self.cursor(ALBUMS_CURSOR)?.unwrap_or(0);
+        self.sync_albums(session, since).await?;
+        if self.lacks_album_kinds()? {
+            // Only after the changes: a full list does not say what was deleted.
+            self.sync_albums(session, 0).await?;
+            self.db()
+                .execute("UPDATE albums SET kind='' WHERE kind IS NULL", [])?;
+        }
         let due = self.albums_to_sync()?;
         for (done, album) in due.iter().enumerate() {
             progress(done, due.len());
@@ -145,8 +165,16 @@ impl Library {
         Ok(())
     }
 
-    async fn sync_albums(&self, session: &Session) -> Result<()> {
-        let since = self.cursor(ALBUMS_CURSOR)?.unwrap_or(0);
+    /// Whether some albums were read by a version that did not keep their kind.
+    fn lacks_album_kinds(&self) -> Result<bool> {
+        Ok(self.db().query_row(
+            "SELECT EXISTS (SELECT 1 FROM albums WHERE kind IS NULL)",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    async fn sync_albums(&self, session: &Session, since: i64) -> Result<()> {
         let page = ente_collections::client::diff(session, since).await?;
         let mut opened = Vec::new();
         let mut deleted = Vec::new();
@@ -339,13 +367,66 @@ impl Library {
         Ok(keys)
     }
 
+    /// The album of a kind that a user has only one of.
+    pub fn own_album(&self, user_id: i64, kind: AlbumKind) -> Result<Option<Album>> {
+        self.album(
+            "SELECT id,key FROM albums WHERE owner_id=?1 AND kind=?2 LIMIT 1",
+            params![user_id, kind.name()],
+        )
+    }
+
+    /// An ordinary album of this user that has the file, if there is one.
+    pub fn other_album_of(&self, user_id: i64, file_id: i64) -> Result<Option<Album>> {
+        self.album(
+            "SELECT a.id,a.key FROM albums a JOIN files f ON f.album_id=a.id
+             WHERE a.owner_id=?1 AND f.id=?2 AND a.kind NOT IN ('favorites','uncategorized')
+             ORDER BY a.id LIMIT 1",
+            params![user_id, file_id],
+        )
+    }
+
+    fn album(&self, query: &str, values: impl Params) -> Result<Option<Album>> {
+        self.db()
+            .query_row(query, values, |row| {
+                Ok((row.get(0)?, row.get::<_, String>(1)?))
+            })
+            .optional()?
+            .map(|(id, key)| {
+                Ok(Album {
+                    id,
+                    key: decode_key(&key)?,
+                })
+            })
+            .transpose()
+    }
+
+    pub fn is_in(&self, album_id: i64, file_id: i64) -> Result<bool> {
+        Ok(self.db().query_row(
+            "SELECT EXISTS (SELECT 1 FROM files WHERE album_id=?1 AND id=?2)",
+            [album_id, file_id],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn owner_of(&self, file_id: i64) -> Result<Option<i64>> {
+        Ok(self
+            .db()
+            .query_row(
+                "SELECT owner_id FROM files WHERE id=?1 LIMIT 1",
+                [file_id],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     /// Details of the visible files among `ids`, newest first.
-    pub fn infos(&self, ids: &[i64]) -> Result<Vec<FileInfo>> {
+    pub fn infos(&self, ids: &[i64], user_id: i64) -> Result<Vec<FileInfo>> {
         let db = self.db();
         let mut infos: HashMap<i64, FileInfo> = HashMap::new();
         for batch in ids.chunks(ID_BATCH) {
             let mut statement = db.prepare(&format!(
-                "SELECT f.id,f.name,f.kind,f.taken_at,f.caption,f.latitude,f.longitude,a.name
+                "SELECT f.id,f.name,f.kind,f.taken_at,f.caption,f.latitude,f.longitude,a.name,
+                 f.owner_id,a.kind='favorites' AND a.owner_id=f.owner_id
                  FROM files f LEFT JOIN albums a ON a.id=f.album_id
                  WHERE f.id IN ({}) AND {NOT_HIDDEN} ORDER BY a.name",
                 placeholders(batch.len())
@@ -365,9 +446,17 @@ impl Library {
                         latitude: row.get(5)?,
                         longitude: row.get(6)?,
                         albums: Vec::new(),
+                        owned: row.get::<_, i64>(8)? == user_id,
+                        favourite: false,
                     }),
                 };
-                info.albums.extend(album);
+                // Those of other users do not count.
+                let favourites: Option<bool> = row.get(9)?;
+                if info.owned && favourites == Some(true) {
+                    info.favourite = true;
+                } else {
+                    info.albums.extend(album);
+                }
             }
         }
         let mut infos: Vec<_> = infos.into_values().collect();
@@ -391,17 +480,39 @@ pub fn set_cursor(tx: &Transaction<'_>, name: &str, value: i64) -> Result<()> {
     Ok(())
 }
 
+/// For libraries made before version 0.6.0. The next sync fills them in.
+fn add_album_kinds(connection: &Connection) -> Result<()> {
+    let known: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('albums') WHERE name='kind')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !known {
+        connection.execute_batch(
+            "BEGIN;
+             ALTER TABLE albums ADD COLUMN owner_id INTEGER;
+             ALTER TABLE albums ADD COLUMN kind TEXT;
+             COMMIT;",
+        )?;
+    }
+    Ok(())
+}
+
 fn save_album(tx: &Transaction<'_>, album: &Collection) -> Result<()> {
     tx.execute(
-        "INSERT INTO albums(id,name,key,hidden,updated_at) VALUES(?1,?2,?3,?4,?5)
+        "INSERT INTO albums(id,name,key,hidden,updated_at,owner_id,kind)
+         VALUES(?1,?2,?3,?4,?5,?6,?7)
          ON CONFLICT(id) DO UPDATE SET name=excluded.name,key=excluded.key,
-         hidden=excluded.hidden,updated_at=excluded.updated_at",
+         hidden=excluded.hidden,updated_at=excluded.updated_at,
+         owner_id=excluded.owner_id,kind=excluded.kind",
         params![
             album.id,
             album.name,
             b64::encode(album.key.as_bytes()),
             matches!(album.visibility, Visibility::Hidden),
             album.updated_at_micros,
+            album.owner_id,
+            album.kind.name(),
         ],
     )?;
     Ok(())
@@ -503,12 +614,80 @@ pub(crate) mod tests {
         assert_eq!(library.count_owned(7).unwrap(), 2);
         assert_eq!(library.creation_times().unwrap().len(), 3);
 
-        let infos = library.infos(&[10, 11, 12, 99]).unwrap();
+        let infos = library.infos(&[10, 11, 12, 99], 7).unwrap();
         assert_eq!(
             infos.iter().map(|info| info.id).collect::<Vec<_>>(),
             [11, 10]
         );
         assert_eq!(infos[1].albums, ["Aunties", "Beach"]);
+    }
+
+    #[test]
+    fn favourites_are_the_files_in_the_users_own_special_album() {
+        let (_dir, library) = library();
+        let kinds = [
+            (1, "Beach", 7, "album"),
+            (2, "Favorites", 7, "favorites"),
+            (3, "Favorites", 8, "favorites"),
+            (4, "Uncategorized", 7, "uncategorized"),
+        ];
+        let key = b64::encode(Key::generate().as_bytes());
+        for (id, name, owner, kind) in kinds {
+            add_album(&library, id, name, false);
+            library
+                .db()
+                .execute(
+                    "UPDATE albums SET key=?1,owner_id=?2,kind=?3 WHERE id=?4",
+                    params![key, owner, kind, id],
+                )
+                .unwrap();
+        }
+        for (album, file) in [(1, 10), (2, 10), (2, 11), (4, 11), (3, 12)] {
+            add_file(&library, album, file, file);
+        }
+
+        let infos = library.infos(&[10, 11, 12], 7).unwrap();
+        let found: Vec<_> = infos
+            .iter()
+            .map(|info| (info.id, info.favourite, info.albums.join(",")))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (12, false, "Favorites".into()),
+                (11, true, "Uncategorized".into()),
+                (10, true, "Beach".into()),
+            ]
+        );
+        // Somebody else sees the same files as shared ones.
+        let shared = library.infos(&[10], 8).unwrap();
+        assert!(!shared[0].owned && !shared[0].favourite);
+
+        let own = library.own_album(7, AlbumKind::Favorites).unwrap();
+        assert_eq!(own.unwrap().id, 2);
+        let home = |file| library.other_album_of(7, file).unwrap().map(|a| a.id);
+        assert_eq!((home(10), home(11)), (Some(1), None));
+    }
+
+    #[test]
+    fn libraries_of_older_versions_get_the_kinds_of_albums() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE albums (
+                    id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL,
+                    hidden INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                    files_cursor INTEGER NOT NULL DEFAULT 0,
+                    files_synced_to INTEGER NOT NULL DEFAULT -1);
+                 INSERT INTO albums(id,name,key,hidden,updated_at) VALUES(1,'Beach','',0,5);",
+            )
+            .unwrap();
+        for _ in 0..2 {
+            let library = Library::open(&path).unwrap();
+            assert!(library.lacks_album_kinds().unwrap());
+        }
     }
 
     #[test]

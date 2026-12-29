@@ -8,6 +8,7 @@ import '../data/device.dart';
 import '../data/preloader.dart';
 import '../data/settings.dart';
 import '../game/clock.dart';
+import '../game/favourites.dart';
 import '../game/game.dart';
 import '../game/review.dart';
 import 'common.dart';
@@ -43,6 +44,7 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   late final GridSize _grid = widget.settings.grid;
   late final Game _game = Game(deck: widget.deck, cells: _grid.cells);
+  final _favourites = Favourites();
   late final GameClock _clock = widget.clock ?? GameClock(widget.length.limit);
   late final Preloader _preloader = Preloader(widget.backend, warm: warmImage);
 
@@ -67,13 +69,16 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   Future<void> _load() async {
     // Lets the first frame come before the work.
     await Future<void>.value();
-    await Future.wait([
-      for (final cell in _game.cells)
-        if (cell != null)
-          _preloader.cell(cell.shown.id).then((_) {
-            if (mounted && !_started) setState(() => _loaded++);
-          }),
-    ]);
+    // Goes on when the player does something else while waiting.
+    await Device.keepRunning(
+      () => Future.wait([
+        for (final cell in _game.cells)
+          if (cell != null)
+            _preloader.cell(cell.shown.id).then((_) {
+              if (mounted && !_started) setState(() => _loaded++);
+            }),
+      ]),
+    );
     if (!mounted) return;
     if (!_started) {
       setState(() => _ready = true);
@@ -151,6 +156,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           backend: widget.backend,
           settings: widget.settings,
           review: Review(_game),
+          favourites: _favourites..tidy(),
           played: _clock.played,
           length: widget.length,
           onSaved: widget.onSaved,
@@ -180,7 +186,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   void _open(Cell cell) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      builder: (_) => PhotoScreen(backend: widget.backend, groupIds: cell.ids),
+      builder: (_) => PhotoScreen(
+        backend: widget.backend,
+        groupIds: cell.ids,
+        favourites: _favourites,
+      ),
     ),
   );
 

@@ -18,6 +18,7 @@ class ScoreScreen extends StatefulWidget {
     required this.score,
     required this.before,
     this.alreadySorted = 0,
+    this.favourites = 0,
     this.notSaved = 0,
   });
 
@@ -30,6 +31,9 @@ class ScoreScreen extends StatefulWidget {
 
   /// Changes that another device had made in the meantime.
   final int alreadySorted;
+
+  /// Pictures made favourites, or no longer ones. They earn nothing.
+  final int favourites;
   final int notSaved;
 
   @override
@@ -113,6 +117,8 @@ class _ScoreScreenState extends State<ScoreScreen> {
               _row('Ignored', '${score.facesIgnored}'),
               _row('Merges', '${score.merges}'),
               _row('Skipped', '${score.skipped}'),
+              if (widget.favourites > 0)
+                _row('Favourites changed', '${widget.favourites}'),
               _row('Time', formatClock(score.played)),
               _row(
                 'Accuracy',
@@ -127,7 +133,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
               if (widget.alreadySorted > 0)
                 _note(
                   '${count(widget.alreadySorted, 'change')} not needed: '
-                  'already sorted on another device.',
+                  'already done on another device.',
                 ),
               if (widget.notSaved > 0)
                 _note(

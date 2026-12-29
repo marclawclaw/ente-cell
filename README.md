@@ -24,6 +24,8 @@ This is an independent app. It is not made, endorsed or supported by Ente.
 3. Sort them:
    - **Tap** a face to see its pictures, with the face circled, the date and the
      album. Pinch to zoom, swipe for the next one, tap to go back.
+   - **Tap the star** under a picture to make it a favourite, or no longer one.
+     Pictures that others shared with you cannot be favourites here.
    - **Drag one face onto another** if they are the same person. The badge shows
      how many faces were merged, and a new face takes the empty place.
    - **Drag to Skip** (bottom right, or the right side) to leave a face as it is.
@@ -31,7 +33,8 @@ This is an independent app. It is not made, endorsed or supported by Ente.
    - **Undo** takes back the last move.
 4. When time is up, or you tap Finish, review the result: name each face, pick a
    person you already have (the most likely ones come first), take out a wrong
-   merge, ignore, or skip.
+   merge, ignore, or skip. Pictures you starred or unstarred are listed there too,
+   to confirm or leave out.
 5. Save. **Only now does anything change in Ente.** Then you get your score.
 
 A face you name is worth 100 points, a new person 50 more, and a face you ignore
@@ -44,6 +47,10 @@ in the review. Naming a face is not a correction.
 Settings has the grid size (4 × 5 by default), how many pictures a face needs to
 come up, how much space pictures may take, and buttons to clear pictures, reset
 face data, delete the recognition models and group faces again.
+
+It also shows whether Android lets the app go on loading and saving while you are
+away from it, and offers to change background use, battery optimisation and Data
+Saver where they get in the way.
 
 ## Install with Obtainium
 

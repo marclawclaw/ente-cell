@@ -7,6 +7,7 @@ import '../data/preloader.dart';
 import '../data/settings.dart';
 import '../data/unsaved.dart';
 import '../game/clock.dart';
+import '../game/favourites.dart';
 import '../game/leaderboard.dart';
 import '../game/review.dart';
 import '../game/score.dart';
@@ -14,6 +15,10 @@ import 'common.dart';
 import 'person_picker.dart';
 import 'photo_screen.dart';
 import 'score_screen.dart';
+
+/// One write to Ente. The first part is none for a favourite, which has no part in
+/// the score.
+typedef _Step = (PlannedChange?, Unsaved);
 
 /// Where the game's outcome is checked. Saving it is the only time that this app
 /// changes anything in Ente.
@@ -23,6 +28,7 @@ class ReviewScreen extends StatefulWidget {
     required this.backend,
     required this.settings,
     required this.review,
+    required this.favourites,
     required this.played,
     required this.length,
     this.onSaved,
@@ -32,6 +38,7 @@ class ReviewScreen extends StatefulWidget {
   final Backend backend;
   final Settings settings;
   final Review review;
+  final Favourites favourites;
   final Duration played;
   final GameLength length;
   final VoidCallback? onSaved;
@@ -46,6 +53,7 @@ class ReviewScreen extends StatefulWidget {
 class _ReviewScreenState extends State<ReviewScreen>
     with WidgetsBindingObserver {
   Review get review => widget.review;
+  Favourites get favourites => widget.favourites;
 
   late final Preloader _preloader = Preloader(widget.backend, warm: warmImage);
 
@@ -76,9 +84,9 @@ class _ReviewScreenState extends State<ReviewScreen>
   }
 
   /// Once saving has begun, what is left to save. Decisions are final then.
-  List<PlannedChange>? _pending;
-  final List<PlannedChange> _saved = [];
-  final Set<PlannedChange> _failed = {};
+  List<_Step>? _pending;
+  final List<_Step> _saved = [];
+  final Set<_Step> _failed = {};
   int _alreadySorted = 0;
   bool _saving = false, _offline = false;
   String? _error;
@@ -114,7 +122,7 @@ class _ReviewScreenState extends State<ReviewScreen>
           )) {
         return;
       }
-      _pending = review.plan();
+      _pending = _plan();
       _writeDown();
     }
     setState(() {
@@ -134,25 +142,34 @@ class _ReviewScreenState extends State<ReviewScreen>
   }
 
   /// If the app is closed now, it saves the rest when it is next opened.
-  void _writeDown() => widget.settings.unsaved = [
-    for (final change in _pending!) Unsaved(_toSend(change)),
-  ];
+  void _writeDown() =>
+      widget.settings.unsaved = [for (final (_, unsaved) in _pending!) unsaved];
 
-  static Change _toSend(PlannedChange change) => Change(
-    target: switch (change.decision) {
-      AssignNew(:final name) => Target.newPerson(name: name.trim()),
-      AssignExisting(:final id) => Target.existingPerson(id: id),
-      _ => const Target.ignore(),
-    },
-    groupIds: change.groupIds,
-  );
+  List<_Step> _plan() => [
+    for (final change in review.plan())
+      (
+        change,
+        UnsavedFaces(
+          Change(
+            target: switch (change.decision) {
+              AssignNew(:final name) => Target.newPerson(name: name.trim()),
+              AssignExisting(:final id) => Target.existingPerson(id: id),
+              _ => const Target.ignore(),
+            },
+            groupIds: change.groupIds,
+          ),
+        ),
+      ),
+    for (final change in favourites.kept)
+      (null, UnsavedFavourite(change.fileId, change.favourite)),
+  ];
 
   Future<void> _savePending() async {
     _offline = false;
     _error = null;
     for (final change in [..._pending!]) {
       try {
-        final applied = await widget.backend.apply(_toSend(change));
+        final applied = await change.$2.save(widget.backend);
         // If the answer to an earlier attempt got lost, that attempt did it.
         if (applied == Applied.saved || _failed.contains(change)) {
           _saved.add(change);
@@ -180,7 +197,7 @@ class _ReviewScreenState extends State<ReviewScreen>
     widget.settings.unsaved = const [];
     final score = Score.of(
       review,
-      _saved,
+      [for (final (faces, _) in _saved) ?faces],
       widget.played,
       length: widget.length,
       at: DateTime.now(),
@@ -197,6 +214,9 @@ class _ReviewScreenState extends State<ReviewScreen>
           score: score,
           before: before,
           alreadySorted: _alreadySorted,
+          favourites: _saved
+              .where((step) => step.$2 is UnsavedFavourite)
+              .length,
           notSaved: _pending?.length ?? 0,
         ),
       ),
@@ -260,7 +280,7 @@ class _ReviewScreenState extends State<ReviewScreen>
   String get _saveLabel {
     if (_saving) return 'Saving';
     if (_pending != null) return 'Try again';
-    final changes = review.plan().length;
+    final changes = _plan().length;
     return changes == 0
         ? 'Finish without saving'
         : 'Save ${count(changes, 'change')} to Ente';
@@ -294,7 +314,9 @@ class _ReviewScreenState extends State<ReviewScreen>
 
   Widget _list() {
     final kept = review.kept, parked = review.parked;
-    if (kept.isEmpty && parked.isEmpty) {
+    final added = favourites.changes.where((change) => change.favourite);
+    final removed = favourites.changes.where((change) => !change.favourite);
+    if (kept.isEmpty && parked.isEmpty && added.isEmpty && removed.isEmpty) {
       return const Message(
         icon: Icons.sentiment_satisfied,
         text: 'Nothing to review: every face was skipped.',
@@ -304,6 +326,11 @@ class _ReviewScreenState extends State<ReviewScreen>
       padding: const EdgeInsets.symmetric(horizontal: 12),
       children: [
         if (widget.sortedAll) _allSorted(),
+        if (added.isNotEmpty) ...[_heading('New favourites'), _pictures(added)],
+        if (removed.isNotEmpty) ...[
+          _heading('No longer favourites'),
+          _pictures(removed),
+        ],
         if (kept.isNotEmpty) ...[
           _heading('Who are they?'),
           for (final item in kept) _item(item),
@@ -326,6 +353,45 @@ class _ReviewScreenState extends State<ReviewScreen>
                   'others there are.',
       ),
     );
+  }
+
+  /// Pictures whose star was changed, to confirm or leave out.
+  Widget _pictures(Iterable<FavouriteChange> changes) => SizedBox(
+    height: 84,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      children: [
+        for (final change in changes)
+          _tile(
+            key: ValueKey('favourite ${change.fileId}'),
+            image: FetchedImage(
+              id: 'thumbnail ${change.fileId}',
+              fetch: () => widget.backend.thumbnail(change.fileId),
+            ),
+            open: () => _open(change.groupIds, first: change.fileId),
+            leftOut: !change.kept,
+            tooltip: change.kept ? 'Leave as it was' : 'Put back',
+            onToggle: () => change.kept = !change.kept,
+          ),
+      ],
+    ),
+  );
+
+  Future<void> _open(List<String> groupIds, {int? first}) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => PhotoScreen(
+          backend: widget.backend,
+          groupIds: groupIds,
+          favourites: favourites,
+          first: first,
+        ),
+      ),
+    );
+    // Favourites can change there too.
+    if (mounted) setState(() {});
   }
 
   Widget _heading(String text) => Padding(
@@ -404,57 +470,66 @@ class _ReviewScreenState extends State<ReviewScreen>
 
   Widget _face(ReviewItem item, String id) {
     final removed = item.removed.contains(id);
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: SizedBox.square(
-        dimension: 84,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      PhotoScreen(backend: widget.backend, groupIds: [id]),
-                ),
-              ),
-              child: Opacity(
-                opacity: removed ? 0.3 : 1,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: FetchedImage(
-                    id: id,
-                    fetch: () => widget.backend.groupFace(id),
-                    fetchQuick: () => widget.backend.quickGroupFace(id),
-                  ),
-                ),
-              ),
-            ),
-            // Only merged faces can turn out not to belong together.
-            if (item.cell.isMerged)
-              Align(
-                alignment: Alignment.topRight,
-                child: IconButton.filledTonal(
-                  tooltip: removed ? 'Put back' : 'Not the same person',
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 16,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 30,
-                    height: 30,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: () => setState(
-                    () => removed
-                        ? item.removed.remove(id)
-                        : item.removed.add(id),
-                  ),
-                  icon: Icon(removed ? Icons.add : Icons.close),
-                ),
-              ),
-          ],
-        ),
+    return _tile(
+      image: FetchedImage(
+        id: id,
+        fetch: () => widget.backend.groupFace(id),
+        fetchQuick: () => widget.backend.quickGroupFace(id),
       ),
+      open: () => _open([id]),
+      leftOut: removed,
+      tooltip: removed ? 'Put back' : 'Not the same person',
+      // Only merged faces can turn out not to belong together.
+      onToggle: item.cell.isMerged
+          ? () => removed ? item.removed.remove(id) : item.removed.add(id)
+          : null,
     );
   }
+
+  /// A small picture that opens, and that can be left out if [onToggle] is given.
+  Widget _tile({
+    Key? key,
+    required Widget image,
+    required VoidCallback open,
+    required bool leftOut,
+    required String tooltip,
+    required VoidCallback? onToggle,
+  }) => Padding(
+    key: key,
+    padding: const EdgeInsets.only(right: 8),
+    child: SizedBox.square(
+      dimension: 84,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            onTap: open,
+            child: Opacity(
+              opacity: leftOut ? 0.3 : 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: image,
+              ),
+            ),
+          ),
+          if (onToggle != null)
+            Align(
+              alignment: Alignment.topRight,
+              child: IconButton.filledTonal(
+                tooltip: tooltip,
+                visualDensity: VisualDensity.compact,
+                iconSize: 16,
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 30,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: () => setState(onToggle),
+                icon: Icon(leftOut ? Icons.add : Icons.close),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }

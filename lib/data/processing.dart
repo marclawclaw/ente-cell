@@ -4,7 +4,6 @@ import 'backend.dart';
 import 'connection.dart';
 import 'device.dart';
 import 'settings.dart';
-import 'unsaved.dart';
 
 enum Activity { none, syncing, indexing, maintaining }
 
@@ -75,14 +74,14 @@ class Processing extends ChangeNotifier {
     for (final unsaved in [...left]) {
       _report('Saving the rest of your last game', total - left.length, total);
       try {
-        await backend.apply(unsaved.change);
+        await unsaved.save(backend);
         left.remove(unsaved);
       } on AppError catch (failure) {
         if (failure.kind != ErrorKind.other) rethrow;
         final at = left.indexOf(unsaved);
-        final failures = unsaved.failures + 1;
-        if (failures < _mostFailures) {
-          left[at] = Unsaved(unsaved.change, failures: failures);
+        final again = unsaved.failedAgain();
+        if (again.failures < _mostFailures) {
+          left[at] = again;
         } else {
           left.removeAt(at);
         }

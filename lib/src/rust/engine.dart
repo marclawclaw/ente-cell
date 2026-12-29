@@ -12,8 +12,8 @@ part 'engine.freezed.dart';
 enum Applied {
   saved,
 
-  /// Nothing was left to do: these faces were given to somebody meanwhile, on
-  /// another device or by an earlier attempt whose answer got lost.
+  /// Nothing was left to do: it was done meanwhile, on another device or by an
+  /// earlier attempt whose answer got lost.
   alreadySorted,
 }
 

@@ -65,6 +65,14 @@ abstract class GameEngine implements RustOpaqueInterface {
 
   Future<void> resetFaceData();
 
+  /// To be called when the user comes back to the app.
+  void returned();
+
+  Future<Applied> setFavourite({
+    required PlatformInt64 fileId,
+    required bool favourite,
+  });
+
   Future<EngineStatus> status();
 
   Stream<SyncEvent> sync_();
@@ -159,6 +167,10 @@ class Photo {
   final List<String> albums;
   final List<FaceBounds> faces;
 
+  /// Whether it belongs to this user, and was not shared by somebody else.
+  final bool owned;
+  final bool favourite;
+
   const Photo({
     required this.fileId,
     required this.name,
@@ -169,6 +181,8 @@ class Photo {
     this.longitude,
     required this.albums,
     required this.faces,
+    required this.owned,
+    required this.favourite,
   });
 
   @override
@@ -181,7 +195,9 @@ class Photo {
       latitude.hashCode ^
       longitude.hashCode ^
       albums.hashCode ^
-      faces.hashCode;
+      faces.hashCode ^
+      owned.hashCode ^
+      favourite.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -196,7 +212,9 @@ class Photo {
           latitude == other.latitude &&
           longitude == other.longitude &&
           albums == other.albums &&
-          faces == other.faces;
+          faces == other.faces &&
+          owned == other.owned &&
+          favourite == other.favourite;
 }
 
 @freezed

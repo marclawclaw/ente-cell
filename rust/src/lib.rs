@@ -5,8 +5,10 @@
 
 pub mod account;
 pub mod api;
+pub mod connection;
 pub mod engine;
 pub mod error;
+pub mod favourites;
 pub mod indexing;
 pub mod library;
 pub mod ml;

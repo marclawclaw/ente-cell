@@ -4,7 +4,6 @@
 
 use std::{
     path::{Path, PathBuf},
-    pin::pin,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
@@ -75,7 +74,7 @@ impl Indexer<'_> {
             return Ok(0);
         }
         let models = AssetStore::new(self.models);
-        let download = pin!(assets::download_mobile_models(
+        let download = Box::pin(assets::download_mobile_models(
             &models,
             self.models,
             true,
@@ -89,7 +88,7 @@ impl Indexer<'_> {
                 });
             },
         ));
-        match select(download, pin!(self.stopped())).await {
+        match select(download, Box::pin(self.stopped())).await {
             Either::Left((result, _)) => {
                 result.context("the face recognition models could not be downloaded")?;
             }

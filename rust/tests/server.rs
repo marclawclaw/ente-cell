@@ -331,6 +331,88 @@ fn sorting_faces_end_to_end() -> TestResult {
     })
 }
 
+#[test]
+#[ignore = "starts an Ente server"]
+fn favourites_end_to_end() -> TestResult {
+    with_server(async |endpoint| {
+        let account = create_account(&endpoint, "stars").await?;
+        let session = account.session(&endpoint, "test")?;
+        let home = tempfile::tempdir()?;
+        let store = MlStore::open(home.path().join("fixture.db"))?;
+        let (album, key) = create_album(&session, "Beach").await?;
+        let first = add_photo(&session, &store, album, &key, "1.jpg", &[0]).await?;
+        let second = add_photo(&session, &store, album, &key, "2.jpg", &[0]).await?;
+
+        let phone = device(&endpoint, &account, &home.path().join("phone")).await?;
+        let tablet = device(&endpoint, &account, &home.path().join("tablet")).await?;
+        phone.give_consent().await?;
+        for device in [&phone, &tablet] {
+            device.sync(|_, _, _| {}).await?;
+        }
+        // The favourites and the albums of both pictures, as a device sees them.
+        let seen = |device: &Engine| -> TestResult<Vec<(i64, bool, Vec<String>)>> {
+            let group = device.groups(1)?.remove(0);
+            let mut photos: Vec<_> = device
+                .group_photos(&[group.id])?
+                .into_iter()
+                .inspect(|photo| assert!(photo.file.owned))
+                .map(|photo| (photo.file.id, photo.file.favourite, photo.file.albums))
+                .collect();
+            photos.sort();
+            Ok(photos)
+        };
+        let beach = || vec!["Beach".to_owned()];
+        let none = vec![(first, false, beach()), (second, false, beach())];
+        assert_eq!(seen(&phone)?, none);
+
+        // The first one makes the album. The tablet, which has not heard of that,
+        // uses the same one.
+        assert_eq!(phone.set_favourite(first, true).await?, Applied::Saved);
+        assert_eq!(
+            phone.set_favourite(first, true).await?,
+            Applied::AlreadySorted
+        );
+        assert_eq!(tablet.set_favourite(second, true).await?, Applied::Saved);
+        phone.sync(|_, _, _| {}).await?;
+        let both = vec![(first, true, beach()), (second, true, beach())];
+        assert_eq!(seen(&phone)?, both);
+        assert_eq!(seen(&tablet)?, both);
+        let special = |remote: &ente_collections::client::Collection| remote.kind == "favorites";
+        let albums = ente_collections::client::diff(&session, 0).await?;
+        assert_eq!(albums.collections.iter().filter(|a| special(a)).count(), 1);
+
+        // Out again. The picture stays in its album.
+        assert_eq!(tablet.set_favourite(first, false).await?, Applied::Saved);
+        assert_eq!(
+            phone.set_favourite(first, false).await?,
+            Applied::AlreadySorted
+        );
+        let one = vec![(first, false, beach()), (second, true, beach())];
+        assert_eq!(seen(&phone)?, one);
+
+        // A picture that is a favourite and nothing else must not get lost.
+        let favourites = albums.collections.iter().find(|a| special(a)).unwrap();
+        let favourites_key = favourites.open_key(&session)?;
+        let only = add_photo(
+            &session,
+            &store,
+            favourites.id,
+            &favourites_key,
+            "3.jpg",
+            &[0],
+        )
+        .await?;
+        phone.sync(|_, _, _| {}).await?;
+        assert_eq!(phone.set_favourite(only, false).await?, Applied::Saved);
+        tablet.sync(|_, _, _| {}).await?;
+        for device in [&phone, &tablet] {
+            let now = (only, false, vec!["Uncategorized".to_owned()]);
+            assert!(seen(device)?.contains(&now));
+        }
+        Ok(())
+    })
+}
+
 /// Finds faces with Ente's real models. Set `GAME_TEST_PICTURE` to a JPEG in
 /// which faces are easy to see.
 #[test]

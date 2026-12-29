@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/backend.dart';
+import '../data/device.dart';
 import '../data/processing.dart';
 import '../data/settings.dart';
 import 'common.dart';
@@ -27,6 +28,28 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   Settings get settings => widget.settings;
   Processing get processing => widget.processing;
+
+  /// Looked at again whenever the user comes back, maybe from changing it.
+  late final AppLifecycleListener _lifecycle;
+  BackgroundUse? _background;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _checkBackground);
+    _checkBackground();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkBackground() async {
+    final found = await Device.backgroundUse();
+    if (mounted) setState(() => _background = found);
+  }
 
   Future<void> _logout() async {
     if (!await confirm(
@@ -81,6 +104,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               (value) => settings.cacheMegabytes = value,
               (value) => formatBytes(value * 1e6),
             ),
+            if (_background case final background?) ..._away(background),
             const _Heading('Storage on this device'),
             _storage(
               'Pictures',
@@ -165,6 +189,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
     ),
   );
+
+  /// Whether loading and saving can go on while the user is elsewhere.
+  List<Widget> _away(BackgroundUse use) => [
+    const _Heading('While you are away from the app'),
+    _allowed(
+      title: 'Background use',
+      fine: !use.restricted,
+      text: use.restricted
+          ? 'Restricted. Loading and saving stop when you leave the app. Under '
+                'Battery, choose Optimised or Unrestricted.'
+          : 'Allowed. Loading and saving go on when you leave the app.',
+      fix: BackgroundFix.app,
+      action: 'Open settings',
+    ),
+    _allowed(
+      title: 'Battery optimisation',
+      fine: !use.batteryOptimised,
+      text: use.batteryOptimised
+          ? 'On. Android may stop loading and saving when the screen is off.'
+          : 'Off. Loading and saving go on when the screen is off.',
+      fix: BackgroundFix.battery,
+      action: 'Turn off',
+    ),
+    if (use.dataSaved)
+      _allowed(
+        title: 'Data Saver',
+        fine: false,
+        text:
+            'On. Without Wi-Fi, loading and saving stop when you leave the '
+            'app.',
+        fix: BackgroundFix.data,
+        action: 'Allow data',
+      ),
+  ];
+
+  Widget _allowed({
+    required String title,
+    required bool fine,
+    required String text,
+    required BackgroundFix fix,
+    required String action,
+  }) {
+    final colours = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: Icon(
+        fine ? Icons.check_circle_outline : Icons.warning_amber,
+        color: fine ? colours.primary : colours.error,
+      ),
+      title: Text(title),
+      subtitle: Text(text),
+      trailing: fine
+          ? null
+          : TextButton(
+              onPressed: () => Device.fixBackground(fix),
+              child: Text(action),
+            ),
+    );
+  }
 
   Widget _choice<T>(
     String title,

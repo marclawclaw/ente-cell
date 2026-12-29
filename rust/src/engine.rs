@@ -25,7 +25,9 @@ use tokio::sync::{Mutex, Semaphore};
 
 use crate::{
     account::StoredAccount,
+    connection::Renewable,
     error::{ConsentRequired, is_offline},
+    favourites,
     indexing::{self, Indexer},
     library::{FileInfo, Library},
     ml, people,
@@ -44,6 +46,8 @@ const UPDATE_ATTEMPTS: usize = 3;
 pub struct Engine {
     account: StoredAccount,
     session: Session,
+    /// The same, for pictures.
+    connection: Renewable<Session>,
     library: Library,
     store: MlStore,
     pictures: PhotoCache,
@@ -132,8 +136,8 @@ pub struct Change {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Applied {
     Saved,
-    /// Nothing was left to do: these faces were given to somebody meanwhile, on
-    /// another device or by an earlier attempt whose answer got lost.
+    /// Nothing was left to do: it was done meanwhile, on another device or by an
+    /// earlier attempt whose answer got lost.
     AlreadySorted,
 }
 
@@ -150,6 +154,7 @@ impl Engine {
         empty(&temporary)?;
         Ok(Arc::new(Self {
             session,
+            connection: Renewable::new(account.session()?),
             library: Library::open(&data.join("library.db"))?,
             store: MlStore::open(data.join("faces.db"))?,
             pictures: PhotoCache::open(cache.join("pictures").join(&user))?,
@@ -162,6 +167,12 @@ impl Engine {
             downloads: Semaphore::new(PARALLEL_PICTURES),
             thumbnails: Semaphore::new(PARALLEL_THUMBNAILS),
         }))
+    }
+
+    /// Starts the pictures that are on their way again, on new connections.
+    pub fn returned(&self) -> Result<()> {
+        self.connection.renew(self.account.session()?);
+        Ok(())
     }
 
     pub fn email(&self) -> &str {
@@ -510,13 +521,21 @@ impl Engine {
         if quick {
             let _permit = self.thumbnails.acquire().await?;
             return self
-                .pictures
-                .quick_face(&self.session, &source, face_id, bounds)
+                .connection
+                .with(async |session| {
+                    self.pictures
+                        .quick_face(&session, &source, face_id, bounds.clone())
+                        .await
+                })
                 .await;
         }
         let _permit = self.downloads.acquire().await?;
-        self.pictures
-            .face(&self.session, &source, face_id, bounds)
+        self.connection
+            .with(async |session| {
+                self.pictures
+                    .face(&session, &source, face_id, bounds.clone())
+                    .await
+            })
             .await
     }
 
@@ -555,7 +574,7 @@ impl Engine {
         }
         Ok(self
             .library
-            .infos(&file_ids)?
+            .infos(&file_ids, self.account.user_id)?
             .into_iter()
             .map(|file| GroupPhoto {
                 faces: boxes.remove(&file.id).unwrap_or_default(),
@@ -574,7 +593,9 @@ impl Engine {
             return Ok(path);
         }
         let _permit = self.thumbnails.acquire().await?;
-        self.pictures.thumbnail(&self.session, &source).await
+        self.connection
+            .with(async |session| self.pictures.thumbnail(&session, &source).await)
+            .await
     }
 
     pub async fn photo(&self, file_id: i64) -> Result<PathBuf> {
@@ -586,7 +607,9 @@ impl Engine {
             return Ok(path);
         }
         let _permit = self.downloads.acquire().await?;
-        self.pictures.photo(&self.session, &source).await
+        self.connection
+            .with(async |session| self.pictures.photo(&session, &source).await)
+            .await
     }
 
     /// Pushes one reviewed decision to Ente. This is the only place that changes
@@ -633,6 +656,21 @@ impl Engine {
             return Ok(Applied::Saved);
         }
         bail!("this person keeps changing on another device; try again")
+    }
+
+    /// Makes a picture a favourite in Ente, or no longer one.
+    pub async fn set_favourite(&self, file_id: i64, favourite: bool) -> Result<Applied> {
+        let _busy = self.busy.lock().await;
+        // Another device may have changed it, or made the album for favourites.
+        self.library.sync(&self.session, |_, _| {}).await?;
+        if !favourites::set(&self.session, &self.library, file_id, favourite).await? {
+            return Ok(Applied::AlreadySorted);
+        }
+        // As above: this is saved, whether or not it can be read back now.
+        if let Err(error) = self.library.sync(&self.session, |_, _| {}).await {
+            log::warn!("saved, but could not read back: {error:#}");
+        }
+        Ok(Applied::Saved)
     }
 
     /// The given groups with their faces, without those that have a person.

@@ -11,6 +11,7 @@ import 'package:people_game/data/processing.dart';
 import 'package:people_game/data/settings.dart';
 import 'package:people_game/data/unsaved.dart';
 import 'package:people_game/game/clock.dart';
+import 'package:people_game/game/favourites.dart';
 import 'package:people_game/game/game.dart';
 import 'package:people_game/game/leaderboard.dart';
 import 'package:people_game/game/score.dart';
@@ -361,6 +362,163 @@ void main() {
     expect(cell(0), findsOneWidget);
   });
 
+  final add = find.byTooltip('Add to favourites');
+  final remove = find.byTooltip('Remove from favourites');
+
+  testWidgets('favourites change in Ente once the review confirms them', (
+    tester,
+  ) async {
+    await openGame(tester);
+    await tester.tap(cell(0));
+    await settle(tester);
+    await tester.tap(add); // Picture 0.
+    await settle(tester);
+    expect(find.byType(PhotoScreen), findsOneWidget, reason: 'stays open');
+    expect(remove, findsOneWidget);
+    Future<void> swipe() async {
+      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+      await settle(tester);
+    }
+
+    await swipe();
+    await tester.tap(add); // Picture 1, and back again.
+    await tester.pump();
+    await tester.tap(remove);
+    await tester.pump();
+    await swipe();
+    await tester.tap(remove); // Picture 2 is one already.
+    await settle(tester);
+    await tester.tap(find.byType(PageView));
+    await settle(tester);
+
+    // Another face in the same picture shows it too.
+    await tester.tap(cell(1));
+    await settle(tester);
+    expect(remove, findsOneWidget);
+    await tester.tap(find.byType(PageView));
+    await settle(tester);
+    await finish(tester);
+    expect(backend.favouriteCalls, isEmpty);
+
+    Finder tile(int id) => find.byKey(ValueKey('favourite $id'));
+    expect(find.text('New favourites'), findsOneWidget);
+    expect(find.text('No longer favourites'), findsOneWidget);
+    expect(tile(0), findsOneWidget);
+    expect(tile(1), findsNothing, reason: 'changed back');
+    expect(tile(2), findsOneWidget);
+    expect(find.text('Save 2 changes to Ente'), findsOneWidget);
+
+    // Left out, looked at again, and put back there.
+    for (final id in [0, 2]) {
+      await tester.tap(
+        find.descendant(of: tile(id), matching: find.byType(IconButton)),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Finish without saving'), findsOneWidget);
+    await tester.tapAt(tester.getBottomLeft(tile(2)) + const Offset(12, -12));
+    await tester.pumpAndSettle();
+    expect(find.text('3 of 3'), findsOneWidget);
+    await tester.tap(remove);
+    await tester.pump();
+    await tester.tap(find.byType(PageView));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save 1 change to Ente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    expect(backend.favouriteCalls, [(2, false)]);
+    expect(backend.applied, isEmpty);
+    expect(settings.unsaved, isEmpty);
+    expect(settings.scores.single.points, 0);
+    await tester.scrollUntilVisible(find.text('Favourites changed'), 200);
+  });
+
+  testWidgets('a picture of somebody else cannot be a favourite', (
+    tester,
+  ) async {
+    backend.shared.add(0);
+    await openGame(tester);
+    await tester.tap(cell(0));
+    await settle(tester);
+    await tester.tap(add);
+    await settle(tester);
+    expect(find.textContaining('Somebody shared this picture'), findsOneWidget);
+    expect(add, findsOneWidget);
+  });
+
+  testWidgets('favourites that did not reach Ente are saved later', (
+    tester,
+  ) async {
+    settings.unsaved = const [UnsavedFavourite(0, true)];
+    backend.applyErrors.add(
+      const AppError(kind: ErrorKind.other, message: 'busy'),
+    );
+    await openApp(tester);
+    expect(settings.unsaved.single.failures, 1);
+    await tester.tap(find.byIcon(Icons.sync));
+    await tester.pumpAndSettle();
+    expect(backend.favouriteCalls, [(0, true)]);
+    expect(settings.unsaved, isEmpty);
+  });
+
+  /// Stands in for Android.
+  void device(WidgetTester tester, Object? Function(MethodCall call) answer) {
+    const channel = MethodChannel('people_game/device');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => answer(call));
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
+
+  testWidgets('the pictures go on loading while the player is away', (
+    tester,
+  ) async {
+    final kept = <Object?>[];
+    device(tester, (call) {
+      if (call.method == 'keepRunning') kept.add(call.arguments);
+      return null;
+    });
+    final gate = backend.photoGate = Completer<void>();
+    await openGame(tester, start: false);
+    expect(find.text('Getting the pictures ready'), findsOneWidget);
+    expect(kept, [true]);
+    gate.complete();
+    backend.photoGate = null;
+    await settle(tester);
+    expect(find.text('Ready to play'), findsOneWidget);
+    expect(kept, [true, false]);
+  });
+
+  testWidgets('settings offer to let the app work in the background', (
+    tester,
+  ) async {
+    var use = {'batteryOptimised': true, 'restricted': true, 'dataSaved': true};
+    final fixed = <Object?>[];
+    device(tester, (call) {
+      if (call.method == 'fixBackground') fixed.add(call.arguments);
+      return call.method == 'backgroundUse' ? use : null;
+    });
+    await openApp(tester);
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    for (final action in ['Open settings', 'Turn off', 'Allow data']) {
+      await tester.ensureVisible(find.text(action, skipOffstage: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+    }
+    expect(fixed, ['app', 'battery', 'data']);
+
+    use = {'batteryOptimised': false, 'restricted': false, 'dataSaved': false};
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle_outline), findsNWidgets(2));
+    expect(find.text('Turn off'), findsNothing);
+    expect(find.text('Data Saver'), findsNothing);
+  });
+
   test('the circle surrounds the face', () {
     const face = FaceBounds(x: 0.2, y: 0.3, width: 0.1, height: 0.2);
     final (centre, radius) = FaceCircles.circle(face, const Size(1000, 500), 1);
@@ -454,7 +612,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.text('1 of 2 saved'), findsOneWidget);
-    expect(settings.unsaved.single.change.groupIds, ['g1']);
+    expect((settings.unsaved.single as UnsavedFaces).change.groupIds, ['g1']);
   }
 
   Future<void> leaveAndComeBack(WidgetTester tester) async {
@@ -503,13 +661,13 @@ void main() {
 
   testWidgets('a change that Ente keeps refusing is given up', (tester) async {
     settings.unsaved = [
-      const Unsaved(
+      const UnsavedFaces(
         Change(
           target: Target.existingPerson(id: 'gone'),
           groupIds: ['g0'],
         ),
       ),
-      const Unsaved(
+      const UnsavedFaces(
         Change(
           target: Target.newPerson(name: 'Dora'),
           groupIds: ['g1', 'g2'],
@@ -525,7 +683,7 @@ void main() {
     expect(find.text('30 faces to sort'), findsNothing);
     for (var i = 0; i < 2; i++) {
       expect(
-        settings.unsaved.single.change.target,
+        (settings.unsaved.single as UnsavedFaces).change.target,
         const Target.existingPerson(id: 'gone'),
       );
       await tester.tap(find.byIcon(Icons.sync));
@@ -734,7 +892,11 @@ void main() {
     final gate = backend.photoGate = Completer<void>();
     await tester.pumpWidget(
       MaterialApp(
-        home: PhotoScreen(backend: backend, groupIds: const ['g0']),
+        home: PhotoScreen(
+          backend: backend,
+          groupIds: const ['g0'],
+          favourites: Favourites(),
+        ),
       ),
     );
     await settle(tester);
@@ -1029,7 +1191,11 @@ void main() {
     phone(tester);
     await tester.pumpWidget(
       MaterialApp(
-        home: PhotoScreen(backend: backend, groupIds: const ['g0']),
+        home: PhotoScreen(
+          backend: backend,
+          groupIds: const ['g0'],
+          favourites: Favourites(),
+        ),
       ),
     );
     await tester.pump();

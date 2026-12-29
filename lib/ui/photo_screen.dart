@@ -1,18 +1,30 @@
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/backend.dart';
 import '../data/connection.dart';
+import '../game/favourites.dart';
 import 'common.dart';
 
 /// The pictures a face was found in. A tap goes back.
 class PhotoScreen extends StatefulWidget {
-  const PhotoScreen({super.key, required this.backend, required this.groupIds});
+  const PhotoScreen({
+    super.key,
+    required this.backend,
+    required this.groupIds,
+    required this.favourites,
+    this.first,
+  });
 
   final Backend backend;
   final List<String> groupIds;
+  final Favourites favourites;
+
+  /// The file to show first, if not the newest.
+  final int? first;
 
   @override
   State<PhotoScreen> createState() => _PhotoScreenState();
@@ -21,6 +33,7 @@ class PhotoScreen extends StatefulWidget {
 class _PhotoScreenState extends State<PhotoScreen> {
   late Future<List<Photo>> _photos = _load();
   int _page = 0;
+  PageController? _controller;
 
   /// Swiping between pictures would get in the way of moving a zoomed one.
   bool _zoomed = false;
@@ -28,8 +41,42 @@ class _PhotoScreenState extends State<PhotoScreen> {
 
   Future<List<Photo>> _load() async {
     final photos = await widget.backend.groupPhotos(widget.groupIds);
-    _prepareAfter(photos, 0).ignore();
+    if (!mounted) return photos;
+    _page = max(0, photos.indexWhere((photo) => photo.fileId == widget.first));
+    _controller?.dispose();
+    _controller = PageController(initialPage: _page);
+    _prepareAfter(photos, _page).ignore();
     return photos;
+  }
+
+  void _toggleFavourite(Photo photo) {
+    if (!photo.owned) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Somebody shared this picture with you. Only your own can be '
+              'favourites here.',
+            ),
+          ),
+        );
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(
+      () => widget.favourites.toggle(
+        photo.fileId,
+        inEnte: photo.favourite,
+        groupIds: widget.groupIds,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
   }
 
   /// Fetches the next picture, so that a swipe shows it sooner. Waits for the one
@@ -89,6 +136,11 @@ class _PhotoScreenState extends State<PhotoScreen> {
                   _Info(
                     photo: photos[_page],
                     position: '${_page + 1} of ${photos.length}',
+                    favourite: widget.favourites.has(
+                      photos[_page].fileId,
+                      inEnte: photos[_page].favourite,
+                    ),
+                    onFavourite: () => _toggleFavourite(photos[_page]),
                   ),
                 ],
               ),
@@ -104,6 +156,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
     onPointerUp: (_) => setState(() => _fingers = max(0, _fingers - 1)),
     onPointerCancel: (_) => setState(() => _fingers = max(0, _fingers - 1)),
     child: PageView.builder(
+      controller: _controller,
       physics: _zoomed || _fingers > 1
           ? const NeverScrollableScrollPhysics()
           : null,
@@ -292,10 +345,17 @@ class FaceCircles extends CustomPainter {
 }
 
 class _Info extends StatelessWidget {
-  const _Info({required this.photo, required this.position});
+  const _Info({
+    required this.photo,
+    required this.position,
+    required this.favourite,
+    required this.onFavourite,
+  });
 
   final Photo photo;
   final String position;
+  final bool favourite;
+  final VoidCallback onFavourite;
 
   @override
   Widget build(BuildContext context) {
@@ -317,6 +377,16 @@ class _Info extends StatelessWidget {
                 ),
               ),
               Text(position, style: small),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: favourite
+                    ? 'Remove from favourites'
+                    : 'Add to favourites',
+                iconSize: 32,
+                color: favourite ? const Color(0xFFFFD54F) : Colors.white70,
+                onPressed: onFavourite,
+                icon: Icon(favourite ? Icons.star : Icons.star_border),
+              ),
             ],
           ),
           if (photo.albums.isNotEmpty)

@@ -91,6 +91,8 @@ void main() {
 
     await tester.tap(cell(6));
     await settle();
+    await tester.tap(find.byTooltip('Add to favourites'));
+    await settle();
     await shoot('picture');
     await tester.tap(find.byType(PageView));
     await settle();
