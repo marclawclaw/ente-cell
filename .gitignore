@@ -54,3 +54,6 @@ app.*.map.json
 *.jks
 *.keystore
 *.p12
+
+# What the screenshot test leaves when a picture differs
+/test/**/failures/
