@@ -68,7 +68,8 @@ jobs:
           echo "ORT_DYLIB_PATH=$(ls "$PWD"/onnxruntime/capi/libonnxruntime.so*)" >> "$GITHUB_ENV"
           echo "GAME_TEST_PICTURE=$PWD/people.jpeg" >> "$GITHUB_ENV"
       # Plays a whole game against Ente's own server, which this builds and runs.
-      - run: cargo test --locked --test server -- --ignored
+      # One test after the other: they would set up their databases at the same time.
+      - run: cargo test --locked --test server -- --ignored --test-threads=1
         env:
           # Raises the rate limit for downloading Postgres from GitHub.
           GITHUB_TOKEN: ${{ github.token }}

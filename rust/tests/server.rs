@@ -3,7 +3,7 @@
 //! Needs Go, and downloads Postgres on first use:
 //! `cargo test --no-default-features --test server -- --ignored`
 
-use std::{io::Cursor, path::Path, sync::Arc};
+use std::{cell::Cell, io::Cursor, path::Path, sync::Arc};
 
 use ente_core::{Session, crypto::Key};
 use ente_photos::{
@@ -23,6 +23,7 @@ use people_game::{
 
 const FACE_VALUES: usize = 192;
 const CLIP_VALUES: usize = 512;
+const SERVER_ATTEMPTS: usize = 4;
 /// Somebody who looks a little like person 0.
 const LIKE_ANN: usize = 5;
 
@@ -122,10 +123,31 @@ fn change(target: Target, groups: &[&str]) -> Change {
     }
 }
 
+/// Runs a test against its own server. Postgres gets only five seconds to set itself
+/// up, which a busy machine may not manage at first. So a server that does not come up
+/// is started again; a test that has begun never is.
+fn with_server(test: impl AsyncFn(String) -> TestResult) -> TestResult {
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        let begun = Cell::new(false);
+        let result = Museum::run_async(|endpoint| {
+            begun.set(true);
+            test(endpoint)
+        });
+        match result {
+            Err(error) if !begun.get() && attempts < SERVER_ATTEMPTS => {
+                eprintln!("the server did not start, trying again: {error}");
+            }
+            result => return result,
+        }
+    }
+}
+
 #[test]
 #[ignore = "starts an Ente server"]
 fn sorting_faces_end_to_end() -> TestResult {
-    Museum::run_async(|endpoint| async move {
+    with_server(async |endpoint| {
         let account = create_account(&endpoint, "game").await?;
         let session = account.session(&endpoint, "test")?;
         let home = tempfile::tempdir()?;
@@ -318,7 +340,7 @@ fn recognising_faces_on_the_device() -> TestResult {
         return Err("GAME_TEST_PICTURE is not set".into());
     };
     let picture = std::fs::read(picture)?;
-    Museum::run_async(|endpoint| async move {
+    with_server(async |endpoint| {
         let account = create_account(&endpoint, "index").await?;
         let session = account.session(&endpoint, "test")?;
         let home = tempfile::tempdir()?;
