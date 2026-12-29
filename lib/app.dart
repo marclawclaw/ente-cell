@@ -55,6 +55,24 @@ class _Gate extends StatefulWidget {
 class _GateState extends State<_Gate> {
   late Future<Backend?> _backend = widget.store.restore();
 
+  /// For a saved login or data that can no longer be read.
+  Future<void> _startAfresh() async {
+    if (!await confirm(
+          context,
+          title: 'Log in again?',
+          text:
+              'Pictures and face data kept by this app are deleted from this '
+              'device. Nothing changes in your Ente account.',
+          yes: 'Continue',
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() {
+      _backend = widget.store.reset().then((_) => null);
+    });
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _backend,
@@ -71,6 +89,8 @@ class _GateState extends State<_Gate> {
             onAction: () => setState(() {
               _backend = widget.store.restore();
             }),
+            otherAction: 'Log in again',
+            onOtherAction: _startAfresh,
           ),
         );
       }

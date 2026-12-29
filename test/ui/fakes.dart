@@ -67,7 +67,7 @@ class FakeBackend implements Backend {
     filesMissingFaceData: 122,
     filesToDownload: 0,
     filesFailed: 0,
-    unsortedGroups: _groups.length,
+    unsortedGroups: _groups.length - applied.length,
     people: 3,
     ignored: 7,
     modelsReady: false,
@@ -133,10 +133,17 @@ class FakeStore implements AccountStore {
 
   final Backend backend;
   bool loggedIn;
+
+  /// Whether the saved login cannot be read.
+  bool broken = false;
   String? account;
 
   @override
-  Future<Backend?> restore() async => loggedIn ? backend : null;
+  Future<Backend?> restore() async {
+    if (broken) throw Exception('unreadable');
+    return loggedIn ? backend : null;
+  }
+
   @override
   Future<Backend> save(String account) async {
     this.account = account;
@@ -146,6 +153,8 @@ class FakeStore implements AccountStore {
 
   @override
   Future<void> forget() async => loggedIn = false;
+  @override
+  Future<void> reset() async => loggedIn = broken = false;
 }
 
 Future<Settings> fakeSettings([Map<String, Object> values = const {}]) async {

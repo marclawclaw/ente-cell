@@ -17,6 +17,9 @@ use crate::library::{MediaKind, Source};
 const THUMBNAILS: &str = "thumbnails";
 const PHOTOS: &str = "photos";
 const FACES: &str = "faces";
+/// Decrypted originals and half written pictures. Emptied on opening, as Android
+/// may end the app before it has tidied up.
+const TEMPORARY: &str = "temporary";
 
 /// Large enough to zoom into, small enough for a phone to hold.
 const PHOTO_MAX_SIDE: u32 = 3000;
@@ -34,6 +37,7 @@ impl PhotoCache {
         for name in [THUMBNAILS, PHOTOS, FACES] {
             fs::create_dir_all(directory.join(name))?;
         }
+        empty(&directory.join(TEMPORARY))?;
         Ok(Self { directory })
     }
 
@@ -56,7 +60,8 @@ impl PhotoCache {
         }
         let path = self.path(PHOTOS, &source.id.to_string());
         if !touch(&path) {
-            let original = Original::download(session, source, &self.directory).await?;
+            let original =
+                Original::download(session, source, &self.directory.join(TEMPORARY)).await?;
             let jpeg = blocking(move || {
                 let decoded = decode(original.path())?;
                 Ok(image_compression::compress_decoded_to_jpeg(
@@ -125,6 +130,12 @@ impl PhotoCache {
         Ok(())
     }
 
+    /// Deletes everything, unfinished work included. The cache must not be used
+    /// afterwards.
+    pub fn delete(&self) -> Result<()> {
+        delete_directory(&self.directory)
+    }
+
     /// Deletes the least recently used pictures until the cache fits.
     pub fn prune(&self, limit: u64) -> Result<()> {
         let mut entries = self.entries();
@@ -187,15 +198,23 @@ impl Original {
     }
 }
 
+#[derive(Debug)]
+pub struct NoThumbnail;
+
+impl std::fmt::Display for NoThumbnail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the file has no thumbnail")
+    }
+}
+
+impl std::error::Error for NoThumbnail {}
+
 pub async fn download_thumbnail(session: &Session, source: &Source) -> Result<Vec<u8>> {
     #[derive(Deserialize)]
     struct Signed {
         url: String,
     }
-    let header = source
-        .thumbnail_header
-        .as_ref()
-        .context("the file has no thumbnail")?;
+    let header = source.thumbnail_header.as_ref().ok_or(NoThumbnail)?;
     let encrypted = http::retry(|| async {
         let signed: Signed = session
             .api
@@ -257,8 +276,11 @@ fn touch(path: &Path) -> bool {
 
 /// Written elsewhere and moved, so that a half written picture is never seen.
 fn store(path: &Path, bytes: &[u8]) -> Result<()> {
-    let parent = path.parent().context("the cache path has a folder")?;
-    let mut file = tempfile::NamedTempFile::new_in(parent.parent().unwrap_or(parent))?;
+    let cache = path
+        .parent()
+        .and_then(Path::parent)
+        .context("the cache path has a folder")?;
+    let mut file = tempfile::NamedTempFile::new_in(cache.join(TEMPORARY))?;
     io::Write::write_all(&mut file, bytes)?;
     file.persist(path)?;
     Ok(())
@@ -269,6 +291,20 @@ fn remove(path: &Path) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
+}
+
+/// Deletes a folder with everything in it, if it is there.
+pub fn delete_directory(directory: &Path) -> Result<()> {
+    match fs::remove_dir_all(directory) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
+/// Makes sure that the folder is there and has nothing in it.
+pub fn empty(directory: &Path) -> Result<()> {
+    delete_directory(directory)?;
+    Ok(fs::create_dir_all(directory)?)
 }
 
 pub fn directory_size(directory: &Path) -> u64 {
@@ -318,6 +354,24 @@ mod tests {
         assert!(!cache.path(FACES, "new").exists());
         cache.clear().unwrap();
         assert_eq!(cache.size(), 0);
+    }
+
+    #[test]
+    fn leftovers_of_a_killed_app_are_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("pictures");
+        let cache = PhotoCache::open(root.clone()).unwrap();
+        store(&cache.path(FACES, "kept"), &[0; 100]).unwrap();
+        let leftover = root.join(TEMPORARY).join("abc");
+        fs::create_dir(&leftover).unwrap();
+        fs::write(leftover.join("original"), [0; 100]).unwrap();
+
+        let cache = PhotoCache::open(root.clone()).unwrap();
+        assert!(!leftover.exists());
+        assert!(cache.cached_face("kept").is_some());
+        cache.delete().unwrap();
+        cache.delete().unwrap();
+        assert!(!root.exists());
     }
 
     #[test]

@@ -28,7 +28,7 @@ use crate::{
     indexing::{self, Indexer},
     library::{FileInfo, Library},
     ml, people,
-    photos::{PhotoCache, blocking, directory_size},
+    photos::{PhotoCache, blocking, delete_directory, directory_size, empty},
 };
 
 /// Pictures handled at once. Each can take a lot of memory while decoding.
@@ -44,6 +44,8 @@ pub struct Engine {
     store: MlStore,
     pictures: PhotoCache,
     data: PathBuf,
+    /// Decrypted originals while faces are looked for. Emptied on opening.
+    temporary: PathBuf,
     models: PathBuf,
     /// Held by anything that changes local data, so that they do not interleave.
     busy: Mutex<()>,
@@ -138,6 +140,9 @@ impl Engine {
         let data_root = data.to_owned();
         let data = data.join("accounts").join(&user);
         fs::create_dir_all(&data)?;
+        // Not in the cache, which Android may clear while a picture is analysed.
+        let temporary = data.join("temporary");
+        empty(&temporary)?;
         Ok(Arc::new(Self {
             session,
             library: Library::open(&data.join("library.db"))?,
@@ -145,6 +150,7 @@ impl Engine {
             pictures: PhotoCache::open(cache.join("pictures").join(&user))?,
             models: indexing::models_directory(&data_root),
             data,
+            temporary,
             account,
             busy: Mutex::new(()),
             cancelled: AtomicBool::new(false),
@@ -231,17 +237,18 @@ impl Engine {
         self: &Arc<Self>,
         progress: impl Fn(indexing::Progress) + Send + Sync,
     ) -> Result<usize> {
+        // Before anything that takes time, so that stopping early is not forgotten.
+        self.cancelled.store(false, Ordering::Relaxed);
         let _busy = self.busy.lock().await;
         if !self.consent().await? {
             bail!(ConsentRequired {});
         }
-        self.cancelled.store(false, Ordering::Relaxed);
         let result = Indexer {
             session: &self.session,
             library: &self.library,
             store: &self.store,
             models: &self.models,
-            temporary: &self.data,
+            temporary: &self.temporary,
             cancelled: &self.cancelled,
         }
         .run(progress)
@@ -587,11 +594,10 @@ impl Engine {
         if let Err(error) = self.account.logout().await {
             log::warn!("the server could not be told about the logout: {error:#}");
         }
-        self.pictures.clear()?;
+        self.pictures.delete()?;
         self.store.clear_all()?;
         self.store.release()?;
-        fs::remove_dir_all(&self.data)?;
-        Ok(())
+        delete_directory(&self.data)
     }
 }
 

@@ -4,23 +4,27 @@
 
 use std::{
     path::{Path, PathBuf},
+    pin::pin,
     sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
 use ente_assets::AssetStore;
-use ente_core::Session;
+use ente_core::{Session, crypto, http};
 use ente_ml::{
     assets::{self, ModelFormat},
     error::MlError,
     indexing::{AnalyzeImageRequest, AnalyzeImageResult, ImageSource, analyze_image},
 };
 use ente_photos::{
+    files,
     ml_commit::{self, Indexed, IndexedFace, Upload},
     ml_data::{self, FETCH_LIMIT, Hydrated, Wanted},
     ml_db::FACE_ML_VERSION,
     ml_store::MlStore,
 };
+use futures_util::future::{Either, select};
 use rusqlite::params;
 
 use crate::{
@@ -28,6 +32,9 @@ use crate::{
     library::{Library, MediaKind, Source},
     photos::{self, Original, blocking},
 };
+
+/// So many files in a row that cannot be fetched mean that something else is wrong.
+const MAX_SKIPPED_IN_A_ROW: usize = 20;
 
 /// What the user sees while indexing runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,8 +74,9 @@ impl Indexer<'_> {
         if total == 0 {
             return Ok(0);
         }
-        assets::download_mobile_models(
-            &AssetStore::new(self.models),
+        let models = AssetStore::new(self.models);
+        let download = pin!(assets::download_mobile_models(
+            &models,
             self.models,
             true,
             false,
@@ -80,35 +88,62 @@ impl Indexer<'_> {
                     total: update.total_bytes,
                 });
             },
-        )
-        .await
-        .context("the face recognition models could not be downloaded")?;
+        ));
+        match select(download, pin!(self.stopped())).await {
+            Either::Left((result, _)) => {
+                result.context("the face recognition models could not be downloaded")?;
+            }
+            Either::Right(_) => return Ok(0),
+        }
 
         let mut done = 0;
         let mut processed = 0;
+        let mut skipped_in_a_row = 0;
         progress(Progress::Files { done, total });
         for batch in files.chunks(FETCH_LIMIT.min(50)) {
             for (id, remote) in self.check_server(batch).await? {
                 if self.cancelled.load(Ordering::Relaxed) {
                     return Ok(processed);
                 }
-                match remote {
+                let existing = match remote {
                     // Another device got there first; `hydrate` has stored it.
                     Hydrated::Found {
                         stored_faces: true, ..
                     }
                     | Hydrated::Unavailable
-                    | Hydrated::Unreadable(_) => {}
-                    Hydrated::Found { json, .. } => {
-                        processed += usize::from(self.index(id, json).await?);
+                    | Hydrated::Unreadable(_) => None,
+                    Hydrated::Found { json, .. } => Some(json),
+                    Hydrated::Absent => Some(None),
+                };
+                if let Some(existing) = existing {
+                    match self.index(id, existing).await {
+                        Ok(indexed) => {
+                            processed += usize::from(indexed);
+                            skipped_in_a_row = 0;
+                        }
+                        // Must not keep the files after it from their turn. The
+                        // next run tries it again.
+                        Err(error)
+                            if is_about_the_file(&error)
+                                && skipped_in_a_row < MAX_SKIPPED_IN_A_ROW =>
+                        {
+                            log::warn!("file {id} is skipped this time: {error:#}");
+                            skipped_in_a_row += 1;
+                        }
+                        Err(error) => return Err(error),
                     }
-                    Hydrated::Absent => processed += usize::from(self.index(id, None).await?),
                 }
                 done += 1;
                 progress(Progress::Files { done, total });
             }
         }
         Ok(processed)
+    }
+
+    async fn stopped(&self) {
+        while !self.cancelled.load(Ordering::Relaxed) {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
     }
 
     async fn check_server(&self, ids: &[i64]) -> Result<Vec<(i64, Hydrated)>> {
@@ -126,7 +161,7 @@ impl Indexer<'_> {
     }
 
     /// Whether the file was processed. A file that can never be is noted and
-    /// skipped from now on; anything else is an error that stops the run.
+    /// skipped from now on; anything else is an error.
     async fn index(&self, id: i64, existing: Option<Vec<u8>>) -> Result<bool> {
         let Some(source) = self.library.source(id)? else {
             return Ok(false);
@@ -212,6 +247,37 @@ fn is_about_the_picture(error: &anyhow::Error) -> bool {
     })
 }
 
+/// Whether this one file cannot be fetched or decrypted, while others may well be.
+fn is_about_the_file(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        if let Some(error) = cause.downcast_ref::<files::Error>() {
+            return match error {
+                files::Error::Http(error) => is_refused(error),
+                files::Error::DownloadApiUnavailable(_)
+                | files::Error::Crypto(_)
+                | files::Error::Base64(_) => true,
+                _ => false,
+            };
+        }
+        cause.is::<crypto::Error>()
+            || cause.is::<photos::NoThumbnail>()
+            || cause.downcast_ref::<http::Error>().is_some_and(is_refused)
+    })
+}
+
+fn is_refused(error: &http::Error) -> bool {
+    match error {
+        http::Error::Http { status, .. } | http::Error::Api { status, .. } => {
+            matches!(status, 404 | 410)
+        }
+        // The storage provider answered, but not with the file.
+        http::Error::Network(_) => {
+            !error.is_retryable() && !error.is_connect() && !error.is_timeout()
+        }
+        http::Error::Parse(_) => false,
+    }
+}
+
 fn indexed(analysis: AnalyzeImageResult) -> Indexed {
     Indexed {
         file_id: analysis.file_id,
@@ -244,4 +310,37 @@ pub fn delete_models(models: &Path) -> Result<()> {
 
 pub fn models_directory(data: &Path) -> PathBuf {
     data.join("models")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(status: u16) -> http::Error {
+        http::Error::Http {
+            status,
+            path: "/files".into(),
+        }
+    }
+
+    #[test]
+    fn only_errors_of_one_file_are_skipped() {
+        for error in [
+            files::Error::DownloadApiUnavailable(1).into(),
+            files::Error::Http(status(404)).into(),
+            status(410).into(),
+            anyhow::Error::from(photos::NoThumbnail).context("file 1"),
+        ] {
+            assert!(is_about_the_file(&error), "{error:#}");
+        }
+        for error in [
+            files::Error::Http(status(401)).into(),
+            status(429).into(),
+            status(503).into(),
+            files::Error::Io(std::io::ErrorKind::StorageFull.into()).into(),
+            anyhow::anyhow!("something else"),
+        ] {
+            assert!(!is_about_the_file(&error), "{error:#}");
+        }
+    }
 }

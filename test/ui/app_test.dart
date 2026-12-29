@@ -392,4 +392,33 @@ void main() {
     expect(store.loggedIn, isFalse);
     expect(find.text('Continue'), findsOneWidget);
   });
+
+  testWidgets('home counts what is left after saving', (tester) async {
+    backend = FakeBackend(faces: 2);
+    await openApp(tester);
+    expect(find.text('2 faces to sort'), findsOneWidget);
+    await tester.tap(find.text('No limit'));
+    await settle(tester);
+    for (final index in [0, 1]) {
+      await drag(tester, cell(index), find.byKey(const ValueKey('Ignore')));
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save 2 changes to Ente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 faces to sort'), findsOneWidget);
+  });
+
+  testWidgets('an unreadable login can be replaced', (tester) async {
+    final store = FakeStore(backend)..broken = true;
+    await openApp(tester, store: store);
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.tap(find.text('Log in again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+    await tester.pumpAndSettle();
+    expect(store.loggedIn, isFalse);
+    expect(find.text('Email'), findsOneWidget);
+  });
 }

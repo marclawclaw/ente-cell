@@ -20,6 +20,7 @@ class GameScreen extends StatefulWidget {
     required this.settings,
     required this.length,
     required this.deck,
+    this.onSaved,
     this.clock,
   });
 
@@ -27,6 +28,9 @@ class GameScreen extends StatefulWidget {
   final Settings settings;
   final GameLength length;
   final List<Face> deck;
+
+  /// Called after the review has changed something in Ente.
+  final VoidCallback? onSaved;
 
   /// Tests bring their own.
   final GameClock? clock;
@@ -103,6 +107,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           settings: widget.settings,
           review: Review(_game),
           played: _clock.played,
+          onSaved: widget.onSaved,
         ),
       ),
     );

@@ -63,7 +63,7 @@ class _FetchedImageState extends State<FetchedImage> {
   }
 }
 
-/// A full page message with one way out.
+/// A full page message with a way out, or two.
 class Message extends StatelessWidget {
   const Message({
     super.key,
@@ -71,12 +71,16 @@ class Message extends StatelessWidget {
     required this.text,
     this.action,
     this.onAction,
+    this.otherAction,
+    this.onOtherAction,
   });
 
   final IconData icon;
   final String text;
   final String? action;
   final VoidCallback? onAction;
+  final String? otherAction;
+  final VoidCallback? onOtherAction;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -90,6 +94,8 @@ class Message extends StatelessWidget {
           Text(text, textAlign: TextAlign.center),
           if (action case final action?)
             FilledButton(onPressed: onAction, child: Text(action)),
+          if (otherAction case final action?)
+            TextButton(onPressed: onOtherAction, child: Text(action)),
         ],
       ),
     ),

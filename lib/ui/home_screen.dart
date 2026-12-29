@@ -74,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
             backend: widget.backend,
             settings: widget.settings,
             length: length,
+            onSaved: _processing.refreshStatus,
             deck: [
               for (final group in groups)
                 Face(
@@ -85,7 +86,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       );
-      await _processing.refreshStatus();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)

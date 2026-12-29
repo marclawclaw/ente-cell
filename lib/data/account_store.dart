@@ -12,6 +12,10 @@ abstract class AccountStore {
   Future<Backend?> restore();
   Future<Backend> save(String account);
   Future<void> forget();
+
+  /// Gets out of a state in which [restore] fails: forgets the login and deletes
+  /// what this device keeps for it.
+  Future<void> reset();
 }
 
 /// Encrypted with a key held by the Android Keystore.
@@ -36,6 +40,17 @@ class SecureAccountStore implements AccountStore {
 
   @override
   Future<void> forget() => _storage.delete(key: _key);
+
+  @override
+  Future<void> reset() async {
+    final data = await getApplicationSupportDirectory();
+    final cache = await getApplicationCacheDirectory();
+    for (final path in ['${data.path}/accounts', '${cache.path}/pictures']) {
+      final directory = Directory(path);
+      if (await directory.exists()) await directory.delete(recursive: true);
+    }
+    await forget();
+  }
 
   Future<Backend> _open(String account) async {
     final Directory data = await getApplicationSupportDirectory();

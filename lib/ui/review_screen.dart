@@ -18,12 +18,14 @@ class ReviewScreen extends StatefulWidget {
     required this.settings,
     required this.review,
     required this.played,
+    this.onSaved,
   });
 
   final Backend backend;
   final Settings settings;
   final Review review;
   final Duration played;
+  final VoidCallback? onSaved;
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -111,6 +113,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   void _showScore() {
     final score = Score.of(review, _saved, widget.played);
     widget.settings.addScore(score);
+    if (_saved.isNotEmpty || _alreadySorted > 0) widget.onSaved?.call();
     Navigator.pushReplacement(
       context,
       MaterialPageRoute<void>(
