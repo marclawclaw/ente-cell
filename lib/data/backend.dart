@@ -18,8 +18,7 @@ abstract class Backend {
   void cancelIndexing();
   Future<EngineStatus> status();
 
-  /// In the order to sort them. Those that look like somebody with a name are
-  /// always among them, however few pictures they are in.
+  /// In the order to sort them: those that look like somebody with a name first.
   Future<List<FaceGroup>> groups({required int minPhotos});
 
   /// Those who look most like the faces of these groups come first, then those

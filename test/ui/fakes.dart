@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -19,8 +20,7 @@ class FakeBackend implements Backend {
           FaceGroup(
             id: 'g$i',
             faces: BigInt.from(40 - i),
-            photos: BigInt.from(40 - i),
-            familiar: false,
+            photos: BigInt.from(max(2, 40 - i)),
           ),
       ];
 
@@ -31,9 +31,6 @@ class FakeBackend implements Backend {
 
   /// More faces, each seen in one picture only.
   int singles = 0;
-
-  /// How many of those look like somebody with a name.
-  int familiarSingles = 0;
 
   /// A group whose most likely person is Chen, not Alice.
   String? likeChen;
@@ -132,14 +129,8 @@ class FakeBackend implements Backend {
         if (!sorted.contains(group.id) && group.photos.toInt() >= minPhotos)
           group,
       for (var i = 0; i < singles; i++)
-        if (!sorted.contains('single $i') &&
-            (minPhotos == 1 || i < familiarSingles))
-          FaceGroup(
-            id: 'single $i',
-            faces: BigInt.one,
-            photos: BigInt.one,
-            familiar: i < familiarSingles,
-          ),
+        if (!sorted.contains('single $i') && minPhotos == 1)
+          FaceGroup(id: 'single $i', faces: BigInt.one, photos: BigInt.one),
     ];
   }
 

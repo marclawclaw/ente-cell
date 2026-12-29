@@ -1509,13 +1509,12 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
   FaceGroup dco_decode_face_group(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return FaceGroup(
       id: dco_decode_String(arr[0]),
       faces: dco_decode_usize(arr[1]),
       photos: dco_decode_usize(arr[2]),
-      familiar: dco_decode_bool(arr[3]),
     );
   }
 
@@ -1973,13 +1972,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
     var var_id = sse_decode_String(deserializer);
     var var_faces = sse_decode_usize(deserializer);
     var var_photos = sse_decode_usize(deserializer);
-    var var_familiar = sse_decode_bool(deserializer);
-    return FaceGroup(
-      id: var_id,
-      faces: var_faces,
-      photos: var_photos,
-      familiar: var_familiar,
-    );
+    return FaceGroup(id: var_id, faces: var_faces, photos: var_photos);
   }
 
   @protected
@@ -2512,7 +2505,6 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
     sse_encode_String(self.id, serializer);
     sse_encode_usize(self.faces, serializer);
     sse_encode_usize(self.photos, serializer);
-    sse_encode_bool(self.familiar, serializer);
   }
 
   @protected

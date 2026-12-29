@@ -167,9 +167,9 @@ pub fn refresh_averages(store: &MlStore) -> Result<()> {
     Ok(())
 }
 
-/// Ente's app takes a group this close for the same person, more or less surely.
-const GOOD_DISTANCE: f64 = 0.45;
-const MOST_DISTANCE: f64 = 0.65;
+/// What Ente's app calls a good suggestion. It also has a looser one, but in a big
+/// library nearly every face is that close to somebody.
+const MOST_DISTANCE: f32 = 0.45;
 /// At most this share of a group's pictures may show the person already. Nobody is
 /// in a picture twice, apart from mistakes and collages.
 const MOST_SHARED: f64 = 0.1;
@@ -178,12 +178,6 @@ const MOST_SHARED: f64 = 0.1;
 pub struct Resemblance {
     pub person_id: String,
     pub distance: f64,
-}
-
-impl Resemblance {
-    pub fn is_good(&self) -> bool {
-        self.distance < GOOD_DISTANCE
-    }
 }
 
 /// The person that each group resembles most, for groups that resemble anybody.
@@ -228,7 +222,7 @@ pub fn resemblances(
     }
     let everybody_close = SearchParams {
         limit: None,
-        max_distance: Some(MOST_DISTANCE as f32),
+        max_distance: Some(MOST_DISTANCE),
         exact: true,
         allowed_keys: Some(person_clusters),
     };
@@ -464,15 +458,15 @@ mod tests {
         let found = resemblances(&store, &groups, &files, &rejected).unwrap();
         let who = |id: &str| {
             let like = found.get(id)?;
-            Some((like.person_id.as_str(), like.is_good()))
+            Some(like.person_id.as_str())
         };
-        assert_eq!(who("like ann"), Some(("Ann", true)));
-        assert_eq!(who("like bob"), Some(("Bob", true)));
-        assert_eq!(who("between"), Some(("Bob", true)));
+        assert_eq!(who("like ann"), Some("Ann"));
+        assert_eq!(who("like bob"), Some("Bob"));
+        assert_eq!(who("between"), Some("Bob"));
         assert_eq!(who("stranger"), None);
-        // Bob is 70 and 65 degrees away: too far, and just close enough.
+        // Close to Ann only, who they cannot be.
         assert_eq!(who("next to ann"), None);
-        assert_eq!(who("taken off ann"), Some(("Bob", false)));
+        assert_eq!(who("taken off ann"), None);
 
         let nobody = resemblances(&store, &groups, &HashMap::new(), &rejected).unwrap();
         assert!(nobody.is_empty());

@@ -63,7 +63,7 @@ class Settings extends ChangeNotifier {
   }
 
   /// Faces seen in fewer pictures than this do not come up in the game.
-  int get minPhotos => _preferences.getInt('minPhotos') ?? 2;
+  int get minPhotos => _preferences.getInt('minPhotos') ?? 1;
   set minPhotos(int value) {
     _preferences.setInt('minPhotos', value);
     notifyListeners();

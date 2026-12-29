@@ -619,11 +619,13 @@ void main() {
   });
 
   testWidgets('says how many faces a game leaves out', (tester) async {
-    backend = FakeBackend(faces: 2)
-      ..singles = 953
-      ..familiarSingles = 3;
+    backend = FakeBackend(faces: 2)..singles = 950;
     await openApp(tester);
-    expect(find.text('5 faces to sort'), findsOneWidget);
+    expect(find.text('952 faces to sort'), findsOneWidget);
+    expect(find.textContaining('left out'), findsNothing);
+    settings.minPhotos = 2;
+    await tester.pumpAndSettle();
+    expect(find.text('2 faces to sort'), findsOneWidget);
     expect(
       find.text(
         '950 faces are left out because they appear in only one picture.',
@@ -634,7 +636,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Start game'));
     await settle(tester);
-    for (var left = 5; left > 0; left--) {
+    for (var left = 2; left > 0; left--) {
       expect(find.text('$left left'), findsOneWidget);
       await drag(tester, cell(left - 1), find.byKey(const ValueKey('Ignore')));
     }
@@ -647,11 +649,11 @@ void main() {
 
     await tester.tap(find.text('Include them'));
     await tester.pumpAndSettle();
-    expect(find.text('955 faces to sort'), findsOneWidget);
+    expect(find.text('952 faces to sort'), findsOneWidget);
     expect(find.textContaining('left out'), findsNothing);
     await tester.tap(find.text('No limit'));
     await settle(tester);
-    expect(find.text('935 more come up during the game'), findsOneWidget);
+    expect(find.text('932 more come up during the game'), findsOneWidget);
   });
 
   testWidgets('an unreadable login can be replaced', (tester) async {

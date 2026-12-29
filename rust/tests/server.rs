@@ -43,8 +43,8 @@ fn face_of(person: usize, wobble: f32) -> Vec<f32> {
     values[100 + person] = wobble;
     if person == LIKE_ANN {
         // Close to person 0, though not close enough to share a group.
-        values[person] *= 0.75_f32.sqrt();
-        values[0] = 0.5 * (1.0 - wobble * wobble).sqrt();
+        values[person] *= 0.8;
+        values[0] = 0.6 * (1.0 - wobble * wobble).sqrt();
     }
     values
 }
@@ -266,9 +266,8 @@ fn sorting_faces_end_to_end() -> TestResult {
         // It comes before the other faces, however few its pictures.
         let deck = phone.groups(1)?;
         assert_eq!(deck[0].id, like_ann);
-        assert!(deck[0].familiar && !deck[1].familiar);
         assert!(deck[1].photos > deck[0].photos);
-        assert_eq!(phone.groups(100)?.len(), 1);
+        assert!(phone.groups(100)?.is_empty());
         // A device that only knows Ann and Bob from the server agrees.
         let laptop = device(&endpoint, &account, &home.path().join("laptop")).await?;
         laptop.sync(|_, _, _| {}).await?;

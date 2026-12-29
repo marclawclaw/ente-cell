@@ -90,8 +90,6 @@ pub struct FaceGroup {
     pub id: String,
     pub faces: usize,
     pub photos: usize,
-    /// Looks like somebody who has a name.
-    pub familiar: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -310,12 +308,13 @@ impl Engine {
         })
     }
 
-    /// Unsorted groups in the order to sort them. Those that look like somebody with
-    /// a name come first, person by person, so that they can be merged: the person
-    /// in most pictures first, surely similar ones before the others. Then follow
-    /// the groups seen in at least `min_photos` visible pictures, biggest first.
+    /// Unsorted groups seen in at least `min_photos` visible pictures, in the order
+    /// to sort them. Those that look like somebody with a name come first, person by
+    /// person, so that they can be merged: the person in most pictures first. Then
+    /// follow the others, biggest first.
     pub fn groups(&self, min_photos: usize) -> Result<Vec<FaceGroup>> {
-        let unnamed = self.unnamed()?;
+        let mut unnamed = self.unnamed()?;
+        unnamed.retain(|(group, _)| group.photos >= min_photos);
         // The game works without, only in a less useful order.
         let similar = self.resemblances(&unnamed).unwrap_or_else(|error| {
             log::warn!("similar people: {error:#}");
@@ -327,29 +326,22 @@ impl Engine {
             .enumerate()
             .map(|(rank, person)| (person.id, rank))
             .collect();
-        let mut groups: Vec<(FaceGroup, (u8, usize, f64))> = unnamed
-            .into_iter()
-            .map(|(mut group, _)| {
-                let order = match similar.get(&group.id) {
-                    Some(like) => (
-                        u8::from(!like.is_good()),
-                        ranks.get(&like.person_id).copied().unwrap_or(usize::MAX),
-                        like.distance,
-                    ),
-                    None => (2, 0, 0.0),
-                };
-                group.familiar = order.0 < 2;
-                (group, order)
-            })
-            .filter(|(group, _)| group.familiar || group.photos >= min_photos)
-            .collect();
-        groups.sort_by(|(a, x), (b, y)| {
-            (x.0, x.1)
-                .cmp(&(y.0, y.1))
-                .then_with(|| x.2.total_cmp(&y.2))
+        // Beyond every person for those that look like nobody.
+        let order = |group: &FaceGroup| match similar.get(&group.id) {
+            Some(like) => (
+                ranks.get(&like.person_id).copied().unwrap_or(usize::MAX),
+                like.distance,
+            ),
+            None => (usize::MAX, f64::MAX),
+        };
+        let mut groups: Vec<FaceGroup> = unnamed.into_iter().map(|(group, _)| group).collect();
+        groups.sort_by(|a, b| {
+            let (x, y) = (order(a), order(b));
+            x.0.cmp(&y.0)
+                .then_with(|| x.1.total_cmp(&y.1))
                 .then_with(|| (Reverse(a.photos), &a.id).cmp(&(Reverse(b.photos), &b.id)))
         });
-        Ok(groups.into_iter().map(|(group, _)| group).collect())
+        Ok(groups)
     }
 
     fn resemblances(
@@ -400,7 +392,6 @@ impl Engine {
                     id,
                     faces,
                     photos: files.len(),
-                    familiar: false,
                 };
                 (group.photos > 0).then_some((group, files))
             })

@@ -212,9 +212,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final least = widget.settings.minPhotos;
     final all = _processing.unsorted;
     // The same choice as the engine makes for a game.
-    final dealt = all
-        .where((group) => group.familiar || group.photos.toInt() >= least)
-        .length;
+    final dealt = all.where((group) => group.photos.toInt() >= least).length;
     final leftOut = all.length - dealt;
     return _Panel(
       title: status == null
