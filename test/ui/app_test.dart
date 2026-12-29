@@ -626,8 +626,7 @@ void main() {
     expect(find.text('5 faces to sort'), findsOneWidget);
     expect(
       find.text(
-        '950 more faces are left out, seen in only one picture each and not '
-        'much like anybody you named.',
+        '950 faces are left out because they appear in only one picture.',
       ),
       findsOneWidget,
     );

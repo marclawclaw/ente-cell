@@ -238,10 +238,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         if (status != null && leftOut > 0) ...[
           Text(
-            '${count(leftOut, 'more face is', 'more faces are')} left out, '
-            'seen in ${least == 2 ? 'only one picture' : 'fewer than $least '
-                      'pictures'}${leftOut == 1 ? '' : ' each'}'
-            '${status.people > 0 ? ' and not much like anybody you named' : ''}.',
+            '${count(leftOut, 'face is', 'faces are')} left out because '
+            '${leftOut == 1 ? 'it appears' : 'they appear'} in '
+            '${least == 2 ? 'only one picture' : 'fewer than $least pictures'}.',
           ),
           OutlinedButton(
             onPressed: canPlay ? () => widget.settings.minPhotos = 1 : null,
