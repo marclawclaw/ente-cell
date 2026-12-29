@@ -4,6 +4,7 @@ import '../data/backend.dart';
 import '../data/device.dart';
 import '../data/preloader.dart';
 import '../data/settings.dart';
+import '../data/unsaved.dart';
 import '../game/review.dart';
 import '../game/score.dart';
 import 'common.dart';
@@ -33,7 +34,8 @@ class ReviewScreen extends StatefulWidget {
   State<ReviewScreen> createState() => _ReviewScreenState();
 }
 
-class _ReviewScreenState extends State<ReviewScreen> {
+class _ReviewScreenState extends State<ReviewScreen>
+    with WidgetsBindingObserver {
   Review get review => widget.review;
 
   late final Preloader _preloader = Preloader(widget.backend, warm: warmImage);
@@ -41,14 +43,27 @@ class _ReviewScreenState extends State<ReviewScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Whatever the game had no time for.
     _preloader.people().ignore();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _preloader.stop();
     super.dispose();
+  }
+
+  /// Android may have cut off the network while the user was elsewhere.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _offline &&
+        !_saving &&
+        (ModalRoute.of(context)?.isCurrent ?? false)) {
+      _save();
+    }
   }
 
   /// Once saving has begun, what is left to save. Decisions are final then.
@@ -56,7 +71,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   final List<PlannedChange> _saved = [];
   final Set<PlannedChange> _failed = {};
   int _alreadySorted = 0;
-  bool _saving = false;
+  bool _saving = false, _offline = false;
   String? _error;
 
   Future<void> _assign(ReviewItem item) async {
@@ -91,30 +106,44 @@ class _ReviewScreenState extends State<ReviewScreen> {
         return;
       }
       _pending = review.plan();
+      _writeDown();
     }
     setState(() {
       _saving = true;
       _error = null;
     });
-    await Device.keepRunning(_savePending);
+    await Device.keepRunning(() async {
+      await _savePending();
+      if (!_offline || !mounted) return;
+      // Often a hiccup, as when coming back to the app.
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (mounted) await _savePending();
+    });
     if (!mounted) return;
     setState(() => _saving = false);
     if (_pending!.isEmpty) _showScore();
   }
 
+  /// If the app is closed now, it saves the rest when it is next opened.
+  void _writeDown() => widget.settings.unsaved = [
+    for (final change in _pending!) Unsaved(_toSend(change)),
+  ];
+
+  static Change _toSend(PlannedChange change) => Change(
+    target: switch (change.decision) {
+      AssignNew(:final name) => Target.newPerson(name: name.trim()),
+      AssignExisting(:final id) => Target.existingPerson(id: id),
+      _ => const Target.ignore(),
+    },
+    groupIds: change.groupIds,
+  );
+
   Future<void> _savePending() async {
+    _offline = false;
+    _error = null;
     for (final change in [..._pending!]) {
       try {
-        final applied = await widget.backend.apply(
-          Change(
-            target: switch (change.decision) {
-              AssignNew(:final name) => Target.newPerson(name: name.trim()),
-              AssignExisting(:final id) => Target.existingPerson(id: id),
-              _ => const Target.ignore(),
-            },
-            groupIds: change.groupIds,
-          ),
-        );
+        final applied = await widget.backend.apply(_toSend(change));
         // If the answer to an earlier attempt got lost, that attempt did it.
         if (applied == Applied.saved || _failed.contains(change)) {
           _saved.add(change);
@@ -122,11 +151,15 @@ class _ReviewScreenState extends State<ReviewScreen> {
           _alreadySorted++;
         }
         _pending!.remove(change);
+        _writeDown();
       } catch (error) {
         _failed.add(change);
         _error = describeError(error);
         // Without a connection the others would fail as well, only slower.
-        if (error is AppError && error.kind == ErrorKind.offline) break;
+        if (error is AppError && error.kind == ErrorKind.offline) {
+          _offline = true;
+          break;
+        }
       }
       if (!mounted) return;
       setState(() {});
@@ -134,6 +167,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 
   void _showScore() {
+    // Either all is saved, or the player chose to leave the rest.
+    widget.settings.unsaved = const [];
     final score = Score.of(review, _saved, widget.played);
     widget.settings.addScore(score);
     if (_saved.isNotEmpty || _alreadySorted > 0) widget.onSaved?.call();

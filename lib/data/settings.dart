@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../game/score.dart';
+import 'unsaved.dart';
 
 class GridSize {
   const GridSize(this.columns, this.rows);
@@ -87,8 +88,22 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearScores() {
+  /// What is left of the last save, in case it was cut short.
+  List<Unsaved> get unsaved => [
+    for (final text
+        in _preferences.getStringList('unsaved') ?? const <String>[])
+      ?Unsaved.decode(text),
+  ];
+  set unsaved(List<Unsaved> value) => value.isEmpty
+      ? _preferences.remove('unsaved')
+      : _preferences.setStringList('unsaved', [
+          for (final one in value) one.encode(),
+        ]);
+
+  /// Forgets what belongs to the account.
+  void clearAccount() {
     _preferences.remove('scores');
+    _preferences.remove('unsaved');
     notifyListeners();
   }
 }

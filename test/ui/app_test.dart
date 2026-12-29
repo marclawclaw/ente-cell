@@ -7,6 +7,7 @@ import 'package:people_game/app.dart';
 import 'package:people_game/data/backend.dart';
 import 'package:people_game/data/preloader.dart';
 import 'package:people_game/data/settings.dart';
+import 'package:people_game/data/unsaved.dart';
 import 'package:people_game/game/clock.dart';
 import 'package:people_game/game/game.dart';
 import 'package:people_game/src/rust/account.dart';
@@ -407,8 +408,10 @@ void main() {
         null,
       ),
     );
-    backend.applyErrors.addAll([null, offline]);
+    backend.applyErrors.addAll([null, offline, offline]);
     await tester.tap(find.text('Save 2 changes to Ente'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.text('1 of 2 saved'), findsOneWidget);
     expect(find.textContaining('Could not reach Ente'), findsOneWidget);
@@ -419,6 +422,111 @@ void main() {
     expect(settings.scores.single.facesIgnored, 2);
     expect(backend.applied, hasLength(2));
     expect(kept, [(true, 0), (false, 1), (true, 1), (false, 2)]);
+  });
+
+  /// Ends a game of two ignored faces with only the first one saved.
+  Future<void> saveHalf(WidgetTester tester) async {
+    await openGame(tester, faces: 2);
+    await drag(tester, cell(0), find.byKey(const ValueKey('Ignore')));
+    await drag(tester, cell(1), find.byKey(const ValueKey('Ignore')));
+    await tester.pumpAndSettle();
+    backend.applyErrors.addAll([null, offline, offline]);
+    await tester.tap(find.text('Save 2 changes to Ente'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2 saved'), findsOneWidget);
+    expect(settings.unsaved.single.change.groupIds, ['g1']);
+  }
+
+  Future<void> leaveAndComeBack(WidgetTester tester) async {
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('saving goes on when the player comes back', (tester) async {
+    await saveHalf(tester);
+    await leaveAndComeBack(tester);
+    expect(find.text('faces sorted'), findsOneWidget);
+    expect(backend.applied, hasLength(2));
+    expect(settings.unsaved, isEmpty);
+  });
+
+  testWidgets('the rest is saved when the app is opened again', (tester) async {
+    await saveHalf(tester);
+    // Closed by Android.
+    await tester.pumpWidget(const SizedBox());
+    await openApp(tester);
+    expect(
+      [for (final change in backend.applied) change.groupIds.single],
+      ['g0', 'g1'],
+    );
+    expect(settings.unsaved, isEmpty);
+    expect(find.textContaining('not saved'), findsNothing);
+  });
+
+  testWidgets('what the player leaves is not saved later', (tester) async {
+    await saveHalf(tester);
+    await tester.tap(find.byTooltip('Discard'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Leave'));
+    await tester.pumpAndSettle();
+    expect(settings.unsaved, isEmpty);
+  });
+
+  testWidgets('a change that Ente keeps refusing is given up', (tester) async {
+    settings.unsaved = [
+      const Unsaved(
+        Change(
+          target: Target.existingPerson(id: 'gone'),
+          groupIds: ['g0'],
+        ),
+      ),
+      const Unsaved(
+        Change(
+          target: Target.newPerson(name: 'Dora'),
+          groupIds: ['g1', 'g2'],
+        ),
+      ),
+    ];
+    const refused = AppError(kind: ErrorKind.other, message: 'deleted');
+    backend.applyErrors.addAll([refused, null, refused, refused]);
+    await openApp(tester);
+    expect(backend.applied.single.target, const Target.newPerson(name: 'Dora'));
+    expect(backend.applied.single.groupIds, ['g1', 'g2']);
+    expect(find.textContaining('not saved: deleted'), findsOneWidget);
+    expect(find.text('30 faces to sort'), findsNothing);
+    for (var i = 0; i < 2; i++) {
+      expect(
+        settings.unsaved.single.change.target,
+        const Target.existingPerson(id: 'gone'),
+      );
+      await tester.tap(find.byIcon(Icons.sync));
+      await tester.pumpAndSettle();
+    }
+    expect(settings.unsaved, isEmpty);
+  });
+
+  testWidgets('a sync cut off meanwhile starts again', (tester) async {
+    backend.syncErrors.addAll([offline, offline]);
+    await openApp(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not reach Ente'), findsOneWidget);
+    await leaveAndComeBack(tester);
+    expect(find.textContaining('Could not reach Ente'), findsNothing);
+    final syncs = backend.calls.length;
+    await leaveAndComeBack(tester);
+    expect(backend.calls, hasLength(syncs), reason: 'only after a failure');
   });
 
   testWidgets('taking a merged face out in review costs accuracy', (

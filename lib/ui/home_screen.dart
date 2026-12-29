@@ -26,18 +26,36 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  late final Processing _processing = Processing(widget.backend);
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  late final Processing _processing = Processing(
+    widget.backend,
+    widget.settings,
+  );
   bool _starting = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sync();
+  }
+
+  /// Android may have cut off the network while the user was elsewhere.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _processing.syncFailed &&
+        !_processing.isBusy &&
+        !_processing.needsConsent &&
+        !_starting &&
+        (ModalRoute.of(context)?.isCurrent ?? false)) {
+      _sync();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _processing.dispose();
     super.dispose();
   }

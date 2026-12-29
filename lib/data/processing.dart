@@ -2,15 +2,21 @@ import 'package:flutter/foundation.dart';
 
 import 'backend.dart';
 import 'device.dart';
+import 'settings.dart';
+import 'unsaved.dart';
 
 enum Activity { none, syncing, indexing, maintaining }
 
 /// Runs syncing and on-device face recognition, one at a time, and remembers how
 /// far they got so that any screen can show it.
 class Processing extends ChangeNotifier {
-  Processing(this.backend);
+  Processing(this.backend, this.settings);
 
   final Backend backend;
+  final Settings settings;
+
+  /// After so many refusals a change is given up. Its faces come up again.
+  static const _mostFailures = 3;
 
   Activity activity = Activity.none;
   EngineStatus? status;
@@ -52,7 +58,33 @@ class Processing extends ChangeNotifier {
     syncFailed = false;
   });
 
+  /// Finishes saving a game that was cut short, such as by Android closing the
+  /// app. Doing it twice does no harm: Ente's side is looked at first.
+  Future<void> _saveUnsaved() async {
+    final left = settings.unsaved;
+    final total = left.length;
+    for (final unsaved in [...left]) {
+      _report('Saving the rest of your last game', total - left.length, total);
+      try {
+        await backend.apply(unsaved.change);
+        left.remove(unsaved);
+      } on AppError catch (failure) {
+        if (failure.kind != ErrorKind.other) rethrow;
+        final at = left.indexOf(unsaved);
+        final failures = unsaved.failures + 1;
+        if (failures < _mostFailures) {
+          left[at] = Unsaved(unsaved.change, failures: failures);
+        } else {
+          left.removeAt(at);
+        }
+        error = 'Part of your last game is not saved: ${failure.message}';
+      }
+      settings.unsaved = left;
+    }
+  }
+
   Future<void> _syncOnce() async {
+    await _saveUnsaved();
     await for (final event in backend.sync()) {
       switch (event) {
         case SyncEvent_Progress(:final stage, :final done, :final total):

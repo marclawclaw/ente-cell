@@ -69,6 +69,7 @@ class _GateState extends State<_Gate> {
       return;
     }
     setState(() {
+      widget.settings.unsaved = const [];
       _backend = widget.store.reset().then((_) => null);
     });
   }
@@ -115,7 +116,7 @@ class _GateState extends State<_Gate> {
           // The device forgets the login only once its data is gone.
           await backend.logout();
           await widget.store.forget();
-          widget.settings.clearScores();
+          widget.settings.clearAccount();
           if (mounted) {
             setState(() {
               _backend = Future.value();
