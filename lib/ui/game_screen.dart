@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/backend.dart';
 import '../data/device.dart';
+import '../data/preloader.dart';
 import '../data/settings.dart';
 import '../game/clock.dart';
 import '../game/game.dart';
@@ -43,7 +44,14 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   late final GridSize _grid = widget.settings.grid;
   late final Game _game = Game(deck: widget.deck, cells: _grid.cells);
   late final GameClock _clock = widget.clock ?? GameClock(widget.length.limit);
-  late final Timer _tick;
+  late final Preloader _preloader = Preloader(widget.backend, warm: warmImage);
+
+  /// Cells that are kept ready behind those on the grid.
+  static const _readyAhead = 5;
+
+  Timer? _tick;
+  bool _started = false;
+  int _loaded = 0;
   bool _dragging = false;
   bool _over = false;
 
@@ -52,7 +60,30 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Device.keepScreenOn(true);
-    _clock.start();
+    _load();
+  }
+
+  /// The clock only starts once the whole grid can be seen and opened.
+  Future<void> _load() async {
+    // Lets the first frame come before the work.
+    await Future<void>.value();
+    await Future.wait([
+      for (final cell in _game.cells)
+        if (cell != null)
+          _preloader.cell(cell.shown.id).then((_) {
+            if (mounted && !_started) setState(() => _loaded++);
+          }),
+    ]);
+    _start();
+  }
+
+  void _start() {
+    if (_started || !mounted) return;
+    setState(() => _started = true);
+    _preloader.gameStarted();
+    // Otherwise it starts when the player comes back.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) _clock.start();
     _tick = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (_clock.isOver) {
         _finish();
@@ -66,21 +97,22 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _tick.cancel();
+    _tick?.cancel();
+    _preloader.stop();
     Device.keepScreenOn(false);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_over) return;
+    if (_over || !_started) return;
     state == AppLifecycleState.resumed ? _clock.start() : _clock.pause();
   }
 
-  /// Fetches the faces that come next, so that they show at once.
+  /// Fetches the cells that come next, so that they show and open at once.
   void _prepareNext() {
-    for (final face in _game.upcoming(6)) {
-      widget.backend.groupFace(face.id).ignore();
+    for (final face in _game.upcoming(_readyAhead)) {
+      _preloader.cell(face.id).ignore();
     }
   }
 
@@ -95,7 +127,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   void _finish() {
     if (_over) return;
     _over = true;
-    _tick.cancel();
+    _tick?.cancel();
     _clock.pause();
     final navigator = Navigator.of(context);
     // Whatever is open on top of the game, such as a picture, closes.
@@ -114,6 +146,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _quit() async {
+    if (!_started) {
+      Navigator.pop(context);
+      return;
+    }
     if (await confirm(
           context,
           title: 'Finish the game?',
@@ -133,6 +169,37 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     ),
   );
 
+  Widget _loading() {
+    final total = _game.cells.nonNulls.length;
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: _quit,
+          icon: const Icon(Icons.arrow_back),
+        ),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [
+              Text(
+                'Getting the pictures ready',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              LinearProgressIndicator(value: _loaded / total),
+              Text('$_loaded of $total faces. The clock is not running yet.'),
+              TextButton(onPressed: _start, child: const Text('Start now')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final left = _clock.left;
@@ -143,53 +210,58 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _quit();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title: Text(
-            formatClock(_clock.shown),
-            style: TextStyle(
-              color: hurry ? colours.error : null,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Undo',
-              onPressed: _game.canUndo ? () => _move(_game.undo) : null,
-              icon: const Icon(Icons.undo),
-            ),
-            TextButton(onPressed: _quit, child: const Text('Finish')),
-          ],
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: Stack(
+      child: !_started
+          ? _loading()
+          : Scaffold(
+              appBar: AppBar(
+                automaticallyImplyLeading: false,
+                title: Text(
+                  formatClock(_clock.shown),
+                  style: TextStyle(
+                    color: hurry ? colours.error : null,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                actions: [
+                  IconButton(
+                    tooltip: 'Undo',
+                    onPressed: _game.canUndo ? () => _move(_game.undo) : null,
+                    icon: const Icon(Icons.undo),
+                  ),
+                  TextButton(onPressed: _quit, child: const Text('Finish')),
+                ],
+              ),
+              body: SafeArea(
+                child: Column(
                   children: [
-                    Padding(padding: const EdgeInsets.all(4), child: _cells()),
-                    if (_dragging) ...[
-                      _edge(Alignment.centerLeft, _ignore),
-                      _edge(Alignment.centerRight, _skip),
-                    ],
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: _cells(),
+                          ),
+                          if (_dragging) ...[
+                            _edge(Alignment.centerLeft, _ignore),
+                            _edge(Alignment.centerRight, _skip),
+                          ],
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      height: 88,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: _bin(_ignore)),
+                          Expanded(child: _bin(_skip)),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-              SizedBox(
-                height: 88,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: _bin(_ignore)),
-                    Expanded(child: _bin(_skip)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 

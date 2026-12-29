@@ -28,6 +28,12 @@ class FakeBackend implements Backend {
   final List<String> calls = [];
   bool consented = true;
 
+  /// Faces and pictures that were asked for.
+  final Set<String> fetched = {};
+
+  /// Holds back every face until it completes.
+  Completer<void>? faceGate;
+
   /// Errors for the next calls of [apply], in order; null means success.
   final List<Object?> applyErrors = [];
   Applied applyResult = Applied.saved;
@@ -83,13 +89,21 @@ class FakeBackend implements Backend {
       PersonInfo(id: id, name: name, photos: BigInt.from(12)),
   ];
   @override
-  Future<String> groupFace(String groupId) => SynchronousFuture(groupId);
+  Future<String> groupFace(String groupId) {
+    fetched.add(groupId);
+    return faceGate?.future.then((_) => groupId) ?? SynchronousFuture(groupId);
+  }
+
   @override
   Future<String> personFace(String personId) => SynchronousFuture(personId);
   @override
   Future<String> thumbnail(int fileId) => SynchronousFuture('photo $fileId');
   @override
-  Future<String> photo(int fileId) => SynchronousFuture('photo $fileId');
+  Future<String> photo(int fileId) {
+    fetched.add('photo $fileId');
+    return SynchronousFuture('photo $fileId');
+  }
+
   @override
   Future<List<Photo>> groupPhotos(List<String> groupIds) async => [
     for (var i = 0; i < 3; i++)

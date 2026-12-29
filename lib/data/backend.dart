@@ -39,6 +39,16 @@ class RustBackend implements Backend {
   RustBackend(this._engine);
 
   final GameEngine _engine;
+  final Map<String, Future<String>> _fetching = {};
+
+  /// A picture asked for again while it is on its way is not fetched twice.
+  Future<String> _once(String what, Future<String> Function() fetch) =>
+      _fetching.putIfAbsent(
+        what,
+        () => fetch().whenComplete(() {
+          _fetching.remove(what);
+        }),
+      );
 
   @override
   String get email => _engine.email();
@@ -61,14 +71,16 @@ class RustBackend implements Backend {
   Future<List<PersonInfo>> people() => _engine.people();
   @override
   Future<String> groupFace(String groupId) =>
-      _engine.groupFace(groupId: groupId);
+      _once('face $groupId', () => _engine.groupFace(groupId: groupId));
   @override
   Future<String> personFace(String personId) =>
       _engine.personFace(personId: personId);
   @override
-  Future<String> thumbnail(int fileId) => _engine.thumbnail(fileId: fileId);
+  Future<String> thumbnail(int fileId) =>
+      _once('thumbnail $fileId', () => _engine.thumbnail(fileId: fileId));
   @override
-  Future<String> photo(int fileId) => _engine.photo(fileId: fileId);
+  Future<String> photo(int fileId) =>
+      _once('photo $fileId', () => _engine.photo(fileId: fileId));
   @override
   Future<List<Photo>> groupPhotos(List<String> groupIds) =>
       _engine.groupPhotos(groupIds: groupIds);

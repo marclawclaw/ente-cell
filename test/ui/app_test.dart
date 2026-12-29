@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:people_game/app.dart';
@@ -420,5 +422,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.loggedIn, isFalse);
     expect(find.text('Email'), findsOneWidget);
+  });
+
+  testWidgets('the clock waits for the pictures', (tester) async {
+    final gate = backend.faceGate = Completer<void>();
+    final watch = await openGame(tester);
+    expect(find.text('Getting the pictures ready'), findsOneWidget);
+    expect(watch.isRunning, isFalse);
+    gate.complete();
+    await settle(tester);
+    expect(cell(0), findsOneWidget);
+    expect(watch.isRunning, isTrue);
+    expect(backend.fetched, containsAll(['g0', 'g19', 'photo 0']));
+    // Five more wait behind the twenty on the grid, and one more per move.
+    expect(backend.fetched, contains('g24'));
+    expect(backend.fetched, isNot(contains('g25')));
+    await drag(tester, cell(0), cell(1));
+    expect(backend.fetched, contains('g25'));
+  });
+
+  testWidgets('the player need not wait for the pictures', (tester) async {
+    backend.faceGate = Completer<void>();
+    final watch = await openGame(tester);
+    await tester.tap(find.text('Start now'));
+    await settle(tester);
+    expect(cell(0), findsOneWidget);
+    expect(watch.isRunning, isTrue);
+  });
+
+  testWidgets('leaving while the pictures load ends the game', (tester) async {
+    backend.faceGate = Completer<void>();
+    final watch = await openGame(tester);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+    backend.faceGate!.complete();
+    await tester.pumpAndSettle();
+    expect(watch.isRunning, isFalse);
   });
 }

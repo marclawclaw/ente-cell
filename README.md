@@ -17,7 +17,8 @@ This is an independent app. It is not made, endorsed or supported by Ente.
 1. Log in with your Ente account. The app reads your albums and the face data
    that your Ente apps have already made. If pictures are missing face data, this
    app can look for faces itself, on your device.
-2. Pick 2 minutes, 5 minutes or no limit. A grid of unnamed faces appears.
+2. Pick 2 minutes, 5 minutes or no limit. A grid of unnamed faces
+   appears once its pictures are ready, and the clock starts.
 3. Sort them:
    - **Tap** a face to see its pictures, with the face circled, the date and the
      album. Pinch to zoom, swipe for the next one, tap to go back.

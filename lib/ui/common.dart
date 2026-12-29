@@ -1,9 +1,30 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
 /// Turns the path of a picture into an image. Tests replace it.
 ImageProvider Function(String path) imageFrom = (path) => FileImage(File(path));
+
+/// Reads a picture into memory, so that it shows without delay later on.
+Future<void> warmImage(String path) {
+  final done = Completer<void>();
+  final stream = imageFrom(path).resolve(ImageConfiguration.empty);
+  late final ImageStreamListener listener;
+  void finish() {
+    if (done.isCompleted) return;
+    done.complete();
+    // Not at once: the listener may be called while it is being added.
+    scheduleMicrotask(() => stream.removeListener(listener));
+  }
+
+  listener = ImageStreamListener((info, _) {
+    info.dispose();
+    finish();
+  }, onError: (_, _) => finish());
+  stream.addListener(listener);
+  return done.future;
+}
 
 /// A picture that is fetched first, such as a face.
 class FetchedImage extends StatefulWidget {

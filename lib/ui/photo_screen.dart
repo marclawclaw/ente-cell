@@ -25,7 +25,19 @@ class _PhotoScreenState extends State<PhotoScreen> {
   bool _zoomed = false;
   int _fingers = 0;
 
-  Future<List<Photo>> _load() => widget.backend.groupPhotos(widget.groupIds);
+  Future<List<Photo>> _load() async {
+    final photos = await widget.backend.groupPhotos(widget.groupIds);
+    _prepareAfter(photos, 0);
+    return photos;
+  }
+
+  /// Fetches the next picture, so that a swipe shows it sooner.
+  void _prepareAfter(List<Photo> photos, int page) {
+    if (!mounted || page + 1 >= photos.length) return;
+    final next = photos[page + 1].fileId;
+    widget.backend.thumbnail(next).ignore();
+    widget.backend.photo(next).ignore();
+  }
 
   @override
   Widget build(BuildContext context) => Theme(
@@ -86,10 +98,13 @@ class _PhotoScreenState extends State<PhotoScreen> {
           ? const NeverScrollableScrollPhysics()
           : null,
       itemCount: photos.length,
-      onPageChanged: (page) => setState(() {
-        _page = page;
-        _zoomed = false;
-      }),
+      onPageChanged: (page) {
+        setState(() {
+          _page = page;
+          _zoomed = false;
+        });
+        _prepareAfter(photos, page);
+      },
       itemBuilder: (context, index) => _Picture(
         key: ValueKey(photos[index].fileId),
         backend: widget.backend,
