@@ -86,10 +86,11 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet
       - uses: ./.github/actions/setup-flutter
-      - run: flutter build apk --release --target-platform android-arm64
+      - run: flutter build apk --release --target-platform android-arm,android-arm64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # Signed with a throwaway key: for trying out, not for updating.
+          # Signed with a throwaway key: for trying out, not for updating. The
+          # release workflow signs this same file with the real one.
           name: people-game-test-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14

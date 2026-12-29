@@ -48,3 +48,9 @@ app.*.map.json
 .widget_preview/
 
 /rust/target/
+
+# Signing keys never belong in the repository
+/.signing/
+*.jks
+*.keystore
+*.p12

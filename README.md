@@ -91,7 +91,7 @@ If `java-17-openjdk-devel` is not in your Fedora release, install Temurin 17 fro
 flutter test                                          # rules and screens
 (cd rust && cargo test --lib)                         # core
 (cd rust && cargo test --test server -- --ignored)    # core against a real Ente server
-flutter build apk --release --target-platform android-arm64
+flutter build apk --release --target-platform android-arm64   # signed for trying out only
 ```
 
 The server test builds Ente's server, so it needs Go, and it must not run as root.
@@ -105,26 +105,25 @@ flutter_rust_bridge_codegen generate
 
 ### Releasing
 
-Make a signing key once and keep a backup: without it, installed apps can never be
-updated again.
+Raise both parts of `version` in `pubspec.yaml` (`0.1.0+1` → `0.2.0+2`), push, and
+run the **Release** workflow on `main` or push the tag `v0.2.0`. It runs the tests,
+signs the APK that they built, checks the certificate and publishes it.
 
-```sh
-keytool -genkeypair -v -keystore people-game.jks -alias people-game \
-  -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 people-game.jks
-```
-
-Add these under **Settings → Secrets and variables → Actions**:
+The signing key needs a backup: without it, installed apps can never be updated
+again. The workflow reads it from an environment, so that only `main` and version
+tags can use it. Under **Settings → Environments**, make `release`, allow only the
+branch `main` and the tags `v*` to deploy, and add these environment secrets:
 
 | Secret | Value |
 |---|---|
-| `SIGNING_KEY` | The output of `base64` |
-| `SIGNING_KEY_ALIAS` | `people-game` |
-| `SIGNING_KEY_PASSWORD` | The key's password (the same as the next one by default) |
-| `SIGNING_STORE_PASSWORD` | The keystore's password |
+| `SIGNING_KEY` | The output of `base64 -w0 people-game.jks` |
+| `SIGNING_PASSWORD` | The keystore's password |
 
-For each release, raise both parts of `version` in `pubspec.yaml` (`0.1.0+1` →
-`0.2.0+2`), push, and run the **Release** workflow or push the tag `v0.2.0`.
+Every release is signed with the certificate that has this SHA-256 fingerprint:
+
+```
+19:8B:F2:61:9E:2B:1B:01:D4:47:84:D4:DE:56:5D:E9:DB:3B:0C:18:50:E0:58:14:E1:39:F7:13:B4:6D:6A:29
+```
 
 ## Licence
 

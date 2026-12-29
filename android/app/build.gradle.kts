@@ -4,9 +4,6 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing comes from the environment, so no key is ever in the repository.
-val signingKeyPath: String? = System.getenv("SIGNING_KEY_PATH")?.takeIf { it.isNotBlank() }
-
 // Ente's build of ONNX Runtime, which the Rust side loads at run time.
 repositories {
     exclusiveContent {
@@ -49,17 +46,6 @@ android {
     val targets = (findProperty("target-platform") as String?)?.split(",") ?: abis.keys
     val unused = (abis.filterKeys { it !in targets }.values + "x86")
 
-    signingConfigs {
-        if (signingKeyPath != null) {
-            create("release") {
-                storeFile = file(signingKeyPath)
-                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
-            }
-        }
-    }
-
     packaging {
         jniLibs {
             pickFirsts += "**/libc++_shared.so"
@@ -70,9 +56,9 @@ android {
 
     buildTypes {
         release {
-            // Without a key this is a local build; the release workflow refuses to run.
-            signingConfig =
-                signingConfigs.getByName(if (signingKeyPath != null) "release" else "debug")
+            // For trying out. The release workflow signs again with the real key, which
+            // no build script gets to see.
+            signingConfig = signingConfigs.getByName("debug")
         }
         debug {
             applicationIdSuffix = ".debug"
