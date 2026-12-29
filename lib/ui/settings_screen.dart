@@ -197,8 +197,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'Background use',
       fine: !use.restricted,
       text: use.restricted
-          ? 'Restricted. Loading and saving stop when you leave the app. Under '
-                'Battery, choose Optimised or Unrestricted.'
+          ? 'Restricted. Loading and saving stop when you leave the app. Lift '
+                'the restriction in its battery settings.'
           : 'Allowed. Loading and saving go on when you leave the app.',
       fix: BackgroundFix.app,
       action: 'Open settings',

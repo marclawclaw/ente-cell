@@ -29,6 +29,9 @@ enum ErrorKind {
   /// No connection, or the server is unreachable. Worth retrying.
   offline,
 
+  /// The server is there but cannot answer now. Worth retrying later.
+  busy,
+
   /// The saved login was revoked; the user has to log in again.
   sessionExpired,
   wrongPassword,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../src/rust/error.dart';
+import 'device.dart';
 
 bool isOffline(Object error) =>
     error is AppError && error.kind == ErrorKind.offline;
@@ -18,13 +19,45 @@ Future<T> despiteLeaving<T>(Future<T> Function() work) async {
   while (true) {
     final absences = presence.absences;
     final wasAway = presence.isAway;
+    _active++;
     try {
       return await work();
     } catch (error) {
       final left = wasAway || presence.absences != absences;
       if (!left || !isOffline(error)) rethrow;
+    } finally {
+      _active--;
     }
+    _waiting++;
     await presence.back;
+    _waiting--;
+  }
+}
+
+/// Work of [despiteLeaving] that is going on, and that waits for the user.
+int _active = 0, _waiting = 0;
+
+/// Lets fetches go on while the user is elsewhere, until [done]. If all of them
+/// have failed and wait for the user, nothing is kept running for them meanwhile.
+Future<void> keepFetching(Future<void> done) async {
+  var isDone = false;
+  final end = done.whenComplete(() => isDone = true);
+  while (!isDone) {
+    await Device.keepRunning(() async {
+      final stuck = Completer<void>();
+      // Not at once: another fetch may be about to begin.
+      final check = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (_waiting > 0 && _active == 0 && !stuck.isCompleted) {
+          stuck.complete();
+        }
+      });
+      try {
+        await Future.any([end, stuck.future]);
+      } finally {
+        check.cancel();
+      }
+    });
+    if (!isDone) await Future.any([end, _Presence.instance.back]);
   }
 }
 

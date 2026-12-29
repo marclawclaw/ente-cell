@@ -1985,12 +1985,13 @@ impl SseDecode for crate::error::ErrorKind {
         let mut inner = <i32>::sse_decode(deserializer);
         return match inner {
             0 => crate::error::ErrorKind::Offline,
-            1 => crate::error::ErrorKind::SessionExpired,
-            2 => crate::error::ErrorKind::WrongPassword,
-            3 => crate::error::ErrorKind::WrongCode,
-            4 => crate::error::ErrorKind::NotRegistered,
-            5 => crate::error::ErrorKind::ConsentRequired,
-            6 => crate::error::ErrorKind::Other,
+            1 => crate::error::ErrorKind::Busy,
+            2 => crate::error::ErrorKind::SessionExpired,
+            3 => crate::error::ErrorKind::WrongPassword,
+            4 => crate::error::ErrorKind::WrongCode,
+            5 => crate::error::ErrorKind::NotRegistered,
+            6 => crate::error::ErrorKind::ConsentRequired,
+            7 => crate::error::ErrorKind::Other,
             _ => unreachable!("Invalid variant for ErrorKind: {}", inner),
         };
     }
@@ -2635,12 +2636,13 @@ impl flutter_rust_bridge::IntoDart for crate::error::ErrorKind {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
             Self::Offline => 0.into_dart(),
-            Self::SessionExpired => 1.into_dart(),
-            Self::WrongPassword => 2.into_dart(),
-            Self::WrongCode => 3.into_dart(),
-            Self::NotRegistered => 4.into_dart(),
-            Self::ConsentRequired => 5.into_dart(),
-            Self::Other => 6.into_dart(),
+            Self::Busy => 1.into_dart(),
+            Self::SessionExpired => 2.into_dart(),
+            Self::WrongPassword => 3.into_dart(),
+            Self::WrongCode => 4.into_dart(),
+            Self::NotRegistered => 5.into_dart(),
+            Self::ConsentRequired => 6.into_dart(),
+            Self::Other => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -3013,12 +3015,13 @@ impl SseEncode for crate::error::ErrorKind {
         <i32>::sse_encode(
             match self {
                 crate::error::ErrorKind::Offline => 0,
-                crate::error::ErrorKind::SessionExpired => 1,
-                crate::error::ErrorKind::WrongPassword => 2,
-                crate::error::ErrorKind::WrongCode => 3,
-                crate::error::ErrorKind::NotRegistered => 4,
-                crate::error::ErrorKind::ConsentRequired => 5,
-                crate::error::ErrorKind::Other => 6,
+                crate::error::ErrorKind::Busy => 1,
+                crate::error::ErrorKind::SessionExpired => 2,
+                crate::error::ErrorKind::WrongPassword => 3,
+                crate::error::ErrorKind::WrongCode => 4,
+                crate::error::ErrorKind::NotRegistered => 5,
+                crate::error::ErrorKind::ConsentRequired => 6,
+                crate::error::ErrorKind::Other => 7,
                 _ => {
                     unimplemented!("");
                 }

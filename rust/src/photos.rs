@@ -13,6 +13,7 @@ use ente_ml::face::thumbnail::{FaceBox, generate_face_thumbnails};
 use serde::Deserialize;
 
 use crate::{
+    connection::{Attempt, Transfer},
     error::is_offline,
     library::{MediaKind, Source},
 };
@@ -48,32 +49,37 @@ impl PhotoCache {
         self.directory.join(folder).join(format!("{name}.jpg"))
     }
 
-    pub async fn thumbnail(&self, session: &Session, source: &Source) -> Result<PathBuf> {
+    pub async fn thumbnail(&self, attempt: &Attempt<Session>, source: &Source) -> Result<PathBuf> {
         let path = self.path(THUMBNAILS, &source.id.to_string());
         if !touch(&path) {
-            store(&path, &download_thumbnail(session, source).await?)?;
+            store(&path, &download_thumbnail(&attempt.with, source).await?)?;
         }
         Ok(path)
     }
 
     /// A JPEG of the picture itself. Videos only have their thumbnail.
-    pub async fn photo(&self, session: &Session, source: &Source) -> Result<PathBuf> {
+    pub async fn photo(&self, attempt: &Attempt<Session>, source: &Source) -> Result<PathBuf> {
         if source.kind == MediaKind::Video {
-            return self.thumbnail(session, source).await;
+            return self.thumbnail(attempt, source).await;
         }
         let path = self.path(PHOTOS, &source.id.to_string());
         if !touch(&path) {
-            let original =
-                Original::download(session, source, &self.directory.join(TEMPORARY)).await?;
-            let jpeg = blocking(move || {
+            let original = Original::download(
+                &attempt.with,
+                source,
+                &self.directory.join(TEMPORARY),
+                &attempt.progress,
+            )
+            .await?;
+            let encode = blocking(move || {
                 let decoded = decode(original.path())?;
                 Ok(image_compression::compress_decoded_to_jpeg(
                     &decoded,
                     PHOTO_MAX_SIDE,
                     PHOTO_JPEG_QUALITY,
                 )?)
-            })
-            .await?;
+            });
+            let jpeg = attempt.progress.working(encode).await?;
             store(&path, &jpeg)?;
         }
         Ok(path)
@@ -101,7 +107,7 @@ impl PhotoCache {
     /// big enough in it, which saves most of the downloading.
     pub async fn face(
         &self,
-        session: &Session,
+        attempt: &Attempt<Session>,
         source: &Source,
         face_id: &str,
         bounds: FaceBox,
@@ -111,10 +117,13 @@ impl PhotoCache {
         }
         let path = self.path(FACES, face_id);
         // Without a thumbnail there is still the original.
-        let from_thumbnail = match self.thumbnail(session, source).await {
+        let from_thumbnail = match self.thumbnail(attempt, source).await {
             Ok(thumbnail) => {
                 let bounds = bounds.clone();
-                blocking(move || crop(&thumbnail, &bounds)).await
+                attempt
+                    .progress
+                    .working(blocking(move || crop(&thumbnail, &bounds)))
+                    .await
             }
             // The original would fail as well, after minutes of trying.
             Err(error) if is_offline(&error) => return Err(error),
@@ -126,8 +135,11 @@ impl PhotoCache {
             from_thumbnail?.0
         } else {
             let cut = async {
-                let photo = self.photo(session, source).await?;
-                blocking(move || crop(&photo, &bounds)).await
+                let photo = self.photo(attempt, source).await?;
+                attempt
+                    .progress
+                    .working(blocking(move || crop(&photo, &bounds)))
+                    .await
             };
             match (cut.await, from_thumbnail) {
                 (Ok((jpeg, _)), _) => jpeg,
@@ -146,7 +158,7 @@ impl PhotoCache {
     /// The face as it is in the thumbnail: soon there, but blurry if it is small.
     pub async fn quick_face(
         &self,
-        session: &Session,
+        attempt: &Attempt<Session>,
         source: &Source,
         face_id: &str,
         bounds: FaceBox,
@@ -155,8 +167,11 @@ impl PhotoCache {
         if touch(&blurry) {
             return Ok(blurry);
         }
-        let thumbnail = self.thumbnail(session, source).await?;
-        let (jpeg, side) = blocking(move || crop(&thumbnail, &bounds)).await?;
+        let thumbnail = self.thumbnail(attempt, source).await?;
+        let (jpeg, side) = attempt
+            .progress
+            .working(blocking(move || crop(&thumbnail, &bounds)))
+            .await?;
         let path = if side >= MIN_FACE_SIDE_IN_THUMBNAIL || source.kind == MediaKind::Video {
             self.path(FACES, face_id)
         } else {
@@ -220,11 +235,16 @@ pub struct Original {
 }
 
 impl Original {
-    pub async fn download(session: &Session, source: &Source, parent: &Path) -> Result<Self> {
+    pub async fn download(
+        session: &Session,
+        source: &Source,
+        parent: &Path,
+        progress: &Transfer,
+    ) -> Result<Self> {
         let directory = tempfile::tempdir_in(parent)?;
         let path = directory.path().join("original");
         ente_photos::files::download(session, source.id, &source.key, &source.file_header, || {
-            fs::File::create(&path)
+            Ok(progress.counting(fs::File::create(&path)?))
         })
         .await?;
         let path = if source.kind == MediaKind::LivePhoto {

@@ -9,6 +9,8 @@ use ente_photos::{files, ml_data, people};
 pub enum ErrorKind {
     /// No connection, or the server is unreachable. Worth retrying.
     Offline,
+    /// The server is there but cannot answer now. Worth retrying later.
+    Busy,
     /// The saved login was revoked; the user has to log in again.
     SessionExpired,
     WrongPassword,
@@ -133,6 +135,9 @@ fn http_kind(error: &http::Error) -> Option<ErrorKind> {
         http::Error::Http { status: 401, .. } | http::Error::Api { status: 401, .. } => {
             Some(ErrorKind::SessionExpired)
         }
+        http::Error::Http { .. } | http::Error::Api { .. } if error.is_retryable() => {
+            Some(ErrorKind::Busy)
+        }
         _ => None,
     }
 }
@@ -170,6 +175,15 @@ mod tests {
             kind(ente_collections::Error::Http(expired()).into()),
             ErrorKind::SessionExpired
         );
+        for (status, expected) in [
+            (429, ErrorKind::Busy),
+            (503, ErrorKind::Busy),
+            (400, ErrorKind::Other),
+        ] {
+            let path = "/collections/add-files".into();
+            let error = http::Error::Http { status, path };
+            assert_eq!(kind(error.into()), expected);
+        }
         let model = |source| DownloadError::Target {
             label: "a model".into(),
             source: Box::new(source),

@@ -123,6 +123,7 @@ class _ReviewScreenState extends State<ReviewScreen>
         return;
       }
       _pending = _plan();
+      _keepEarlier();
       _writeDown();
     }
     setState(() {
@@ -141,9 +142,23 @@ class _ReviewScreenState extends State<ReviewScreen>
     if (_pending!.isEmpty) _showScore();
   }
 
+  /// What an earlier game could not save yet, and this one does not change.
+  List<Unsaved> _earlier = const [];
+
+  void _keepEarlier() {
+    final starred = {for (final change in favourites.kept) change.fileId};
+    _earlier = [
+      for (final unsaved in widget.settings.unsaved)
+        if (unsaved is! UnsavedFavourite || !starred.contains(unsaved.fileId))
+          unsaved,
+    ];
+  }
+
   /// If the app is closed now, it saves the rest when it is next opened.
-  void _writeDown() =>
-      widget.settings.unsaved = [for (final (_, unsaved) in _pending!) unsaved];
+  void _writeDown() => widget.settings.unsaved = [
+    for (final (_, unsaved) in _pending!) unsaved,
+    ..._earlier,
+  ];
 
   List<_Step> _plan() => [
     for (final change in review.plan())
@@ -194,7 +209,7 @@ class _ReviewScreenState extends State<ReviewScreen>
 
   void _showScore() {
     // Either all is saved, or the player chose to leave the rest.
-    widget.settings.unsaved = const [];
+    widget.settings.unsaved = _earlier;
     final score = Score.of(
       review,
       [for (final (faces, _) in _saved) ?faces],

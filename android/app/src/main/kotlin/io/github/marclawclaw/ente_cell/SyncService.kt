@@ -41,11 +41,12 @@ class SyncService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (wakeLock == null) {
-            wakeLock = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:sync")
-                .apply { acquire(LONGEST_MILLIS) }
-        }
+        // Dart repeats this while there is work, which starts the time again.
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:sync")
+            .apply { setReferenceCounted(false) }
+        wakeLock = lock
+        lock.acquire(LONGEST_MILLIS)
         // Without the app there is nothing left to do.
         return START_NOT_STICKY
     }

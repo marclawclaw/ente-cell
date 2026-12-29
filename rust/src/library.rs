@@ -408,6 +408,14 @@ impl Library {
         )?)
     }
 
+    pub fn is_visible(&self, file_id: i64) -> Result<bool> {
+        Ok(self.db().query_row(
+            &format!("SELECT EXISTS (SELECT 1 FROM files f WHERE f.id=?1 AND {NOT_HIDDEN})"),
+            [file_id],
+            |row| row.get(0),
+        )?)
+    }
+
     pub fn owner_of(&self, file_id: i64) -> Result<Option<i64>> {
         Ok(self
             .db()
@@ -610,6 +618,8 @@ pub(crate) mod tests {
         add_file(&library, 2, 12, 1);
 
         assert_eq!(library.visible_ids().unwrap(), HashSet::from([10, 11]));
+        let visible = [10, 11, 12, 99].map(|id| library.is_visible(id).unwrap());
+        assert_eq!(visible, [true, true, false, false]);
         assert_eq!(library.indexable(7).unwrap(), [11, 10]);
         assert_eq!(library.count_owned(7).unwrap(), 2);
         assert_eq!(library.creation_times().unwrap().len(), 3);

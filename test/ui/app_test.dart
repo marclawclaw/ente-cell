@@ -451,11 +451,15 @@ void main() {
     tester,
   ) async {
     settings.unsaved = const [UnsavedFavourite(0, true)];
-    backend.applyErrors.add(
-      const AppError(kind: ErrorKind.other, message: 'busy'),
-    );
+    const busy = AppError(kind: ErrorKind.busy, message: '');
+    backend.applyErrors.addAll([busy, busy, busy, busy]);
     await openApp(tester);
-    expect(settings.unsaved.single.failures, 1);
+    for (var i = 0; i < 3; i++) {
+      expect(find.textContaining('cannot answer right now'), findsOneWidget);
+      expect(settings.unsaved.single.failures, 0);
+      await tester.tap(find.byIcon(Icons.sync));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.byIcon(Icons.sync));
     await tester.pumpAndSettle();
     expect(backend.favouriteCalls, [(0, true)]);
@@ -657,6 +661,29 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Leave'));
     await tester.pumpAndSettle();
     expect(settings.unsaved, isEmpty);
+  });
+
+  testWidgets('another game keeps what an earlier one could not save', (
+    tester,
+  ) async {
+    settings.unsaved = const [
+      UnsavedFavourite(0, false),
+      UnsavedFavourite(9, true),
+    ];
+    await openGame(tester);
+    await tester.tap(cell(0));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Add to favourites'));
+    await tester.pump();
+    await tester.tap(find.byType(PageView));
+    await settle(tester);
+    await finish(tester);
+    await tester.tap(find.text('Save 1 change to Ente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    expect(backend.favouriteCalls, [(0, true)]);
+    expect((settings.unsaved.single as UnsavedFavourite).fileId, 9);
   });
 
   testWidgets('a change that Ente keeps refusing is given up', (tester) async {
@@ -1129,6 +1156,37 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect((tries, outcome), (3, 'path'));
+  });
+
+  testWidgets('nothing is kept running for fetches that wait for the user', (
+    tester,
+  ) async {
+    final kept = <Object?>[];
+    device(tester, (call) {
+      if (call.method == 'keepRunning') kept.add(call.arguments);
+      return null;
+    });
+    final gates = [Completer<String>(), Completer<String>()];
+    var online = false;
+    final fetches = SharedFetches();
+    keepFetching(
+      Future.wait([
+        for (final (i, gate) in gates.indexed)
+          fetches('$i', () => online ? Future.value('path') : gate.future),
+      ]),
+    ).ignore();
+    go(tester, leave);
+    gates[0].completeError(offline);
+    await tester.pump(const Duration(seconds: 10));
+    expect(kept, [true], reason: 'the other one goes on');
+    gates[1].completeError(offline);
+    await tester.pump(const Duration(seconds: 10));
+    expect(kept, [true, false]);
+    online = true;
+    go(tester, comeBack);
+    await tester.pump();
+    expect(kept.last, false);
+    await tester.pump(const Duration(minutes: 1));
   });
 
   testWidgets('other failures are passed on', (tester) async {

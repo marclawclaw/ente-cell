@@ -169,7 +169,7 @@ impl Engine {
         }))
     }
 
-    /// Starts the pictures that are on their way again, on new connections.
+    /// Lets pictures that hang start again, on new connections.
     pub fn returned(&self) -> Result<()> {
         self.connection.renew(self.account.session()?);
         Ok(())
@@ -522,18 +522,18 @@ impl Engine {
             let _permit = self.thumbnails.acquire().await?;
             return self
                 .connection
-                .with(async |session| {
+                .with(async |attempt| {
                     self.pictures
-                        .quick_face(&session, &source, face_id, bounds.clone())
+                        .quick_face(&attempt, &source, face_id, bounds.clone())
                         .await
                 })
                 .await;
         }
         let _permit = self.downloads.acquire().await?;
         self.connection
-            .with(async |session| {
+            .with(async |attempt| {
                 self.pictures
-                    .face(&session, &source, face_id, bounds.clone())
+                    .face(&attempt, &source, face_id, bounds.clone())
                     .await
             })
             .await
@@ -594,7 +594,7 @@ impl Engine {
         }
         let _permit = self.thumbnails.acquire().await?;
         self.connection
-            .with(async |session| self.pictures.thumbnail(&session, &source).await)
+            .with(async |attempt| self.pictures.thumbnail(&attempt, &source).await)
             .await
     }
 
@@ -608,7 +608,7 @@ impl Engine {
         }
         let _permit = self.downloads.acquire().await?;
         self.connection
-            .with(async |session| self.pictures.photo(&session, &source).await)
+            .with(async |attempt| self.pictures.photo(&attempt, &source).await)
             .await
     }
 

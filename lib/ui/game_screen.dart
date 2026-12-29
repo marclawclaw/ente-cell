@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/backend.dart';
+import '../data/connection.dart';
 import '../data/device.dart';
 import '../data/preloader.dart';
 import '../data/settings.dart';
@@ -53,6 +54,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
   Timer? _tick;
   bool _started = false, _ready = false;
+  final _closed = Completer<void>();
   int _loaded = 0;
   bool _dragging = false;
   bool _over = false;
@@ -70,15 +72,15 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     // Lets the first frame come before the work.
     await Future<void>.value();
     // Goes on when the player does something else while waiting.
-    await Device.keepRunning(
-      () => Future.wait([
-        for (final cell in _game.cells)
-          if (cell != null)
-            _preloader.cell(cell.shown.id).then((_) {
-              if (mounted && !_started) setState(() => _loaded++);
-            }),
-      ]),
-    );
+    final loaded = Future.wait([
+      for (final cell in _game.cells)
+        if (cell != null)
+          _preloader.cell(cell.shown.id).then((_) {
+            if (mounted && !_started) setState(() => _loaded++);
+          }),
+    ]);
+    keepFetching(Future.any([loaded, _closed.future])).ignore();
+    await loaded;
     if (!mounted) return;
     if (!_started) {
       setState(() => _ready = true);
@@ -110,6 +112,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     _preloader.stop();
+    _closed.complete();
     Device.keepScreenOn(false);
     super.dispose();
   }

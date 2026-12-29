@@ -77,6 +77,11 @@ class Processing extends ChangeNotifier {
         await unsaved.save(backend);
         left.remove(unsaved);
       } on AppError catch (failure) {
+        if (failure.kind == ErrorKind.busy) {
+          // Not a refusal: it stays for the next sync, however often.
+          error = describeError(failure);
+          continue;
+        }
         if (failure.kind != ErrorKind.other) rethrow;
         final at = left.indexOf(unsaved);
         final again = unsaved.failedAgain();

@@ -38,7 +38,7 @@ tokio = { version = "1.53.1", features = ["macros", "sync", "rt", "time"] }
 [dev-dependencies]
 ente-test-support = { git = "https://github.com/ente-io/ente.git", rev = "2fcdf43a9eaed60101f5bfb20c4d31edc4854aba" }
 image = "0.25.10"
-tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

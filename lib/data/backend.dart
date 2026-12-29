@@ -51,7 +51,7 @@ abstract class Backend {
 
 class RustBackend implements Backend {
   RustBackend(this._engine) {
-    // Downloads that were cut off while the user was away may not have noticed.
+    // Downloads that were cut off while the user was away hang.
     _lifecycle = AppLifecycleListener(onShow: _engine.returned);
   }
 
@@ -132,6 +132,7 @@ String describeError(Object error) {
   if (error is! AppError) return 'Something went wrong: $error';
   return switch (error.kind) {
     ErrorKind.offline => 'Could not reach Ente. Check your connection.',
+    ErrorKind.busy => 'Ente cannot answer right now. Try again later.',
     ErrorKind.sessionExpired => 'Your login has expired. Log out and in again.',
     ErrorKind.wrongPassword => 'That password is not right.',
     ErrorKind.wrongCode => 'That code is wrong or has expired.',

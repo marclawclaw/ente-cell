@@ -28,6 +28,7 @@ use rusqlite::params;
 
 use crate::{
     account::USER_AGENT,
+    connection::Transfer,
     library::{Library, MediaKind, Source},
     photos::{self, Original, blocking},
 };
@@ -201,7 +202,9 @@ impl Indexer<'_> {
         let image = if source.kind == MediaKind::Video {
             ImageSource::Bytes(photos::download_thumbnail(self.session, source).await?)
         } else {
-            let file = Original::download(self.session, source, self.temporary).await?;
+            let file =
+                Original::download(self.session, source, self.temporary, &Transfer::default())
+                    .await?;
             let path = file
                 .path()
                 .to_str()
