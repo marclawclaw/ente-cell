@@ -97,6 +97,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               (value) => settings.minPhotos = value,
               (value) => value == 1 ? 'All' : 'In $value+ pictures',
             ),
+            SwitchListTile(
+              title: const Text('Include hidden pictures'),
+              subtitle: Text(
+                settings.includeHidden
+                    ? 'Pictures you hid in Ente come up in games too.'
+                    : 'Pictures you hid in Ente are left out.',
+              ),
+              value: settings.includeHidden,
+              onChanged: processing.isBusy ? null : processing.includeHidden,
+            ),
             _choice(
               'Keep pictures up to',
               settings.cacheMegabytes,

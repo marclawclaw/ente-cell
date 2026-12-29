@@ -43,6 +43,8 @@ pub struct Photo {
     /// Whether it belongs to this user, and was not shared by somebody else.
     pub owned: bool,
     pub favourite: bool,
+    /// Only if hidden pictures are included.
+    pub hidden: bool,
 }
 
 /// The last event of a sync is `Done` or `Failed`.
@@ -104,6 +106,12 @@ impl GameEngine {
     #[flutter_rust_bridge::frb(sync)]
     pub fn email(&self) -> String {
         self.inner.email().to_owned()
+    }
+
+    /// Whether hidden pictures take part. They do not unless this says so.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn include_hidden(&self, include: bool) {
+        self.inner.include_hidden(include);
     }
 
     /// To be called when the user comes back to the app.
@@ -223,6 +231,7 @@ impl GameEngine {
                 faces: photo.faces,
                 owned: photo.file.owned,
                 favourite: photo.file.favourite,
+                hidden: photo.file.hidden,
             })
             .collect())
     }

@@ -80,7 +80,7 @@ class PeopleGameRust
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 165689204;
+  int get rustContentHash => 1167663869;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -125,6 +125,11 @@ abstract class PeopleGameRustApi extends BaseApi {
   Future<List<FaceGroup>> crateApiEngineGameEngineGroups({
     required GameEngine that,
     required int minPhotos,
+  });
+
+  void crateApiEngineGameEngineIncludeHidden({
+    required GameEngine that,
+    required bool include,
   });
 
   Stream<IndexEvent> crateApiEngineGameEngineIndex({required GameEngine that});
@@ -586,6 +591,39 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
       );
 
   @override
+  void crateApiEngineGameEngineIncludeHidden({
+    required GameEngine that,
+    required bool include,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerGameEngine(
+            that,
+            serializer,
+          );
+          sse_encode_bool(include, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEngineGameEngineIncludeHiddenConstMeta,
+        argValues: [that, include],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineGameEngineIncludeHiddenConstMeta =>
+      const TaskConstMeta(
+        debugName: "GameEngine_include_hidden",
+        argNames: ["that", "include"],
+      );
+
+  @override
   Stream<IndexEvent> crateApiEngineGameEngineIndex({required GameEngine that}) {
     final events = RustStreamSink<IndexEvent>();
     unawaited(
@@ -601,7 +639,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 11,
+              funcId: 12,
               port: port_,
             );
           },
@@ -637,7 +675,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 13,
             port: port_,
           );
         },
@@ -671,7 +709,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 14,
             port: port_,
           );
         },
@@ -710,7 +748,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 15,
             port: port_,
           );
         },
@@ -748,7 +786,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -786,7 +824,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -824,7 +862,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -858,7 +896,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 19,
             port: port_,
           );
         },
@@ -891,7 +929,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 20,
             port: port_,
           );
         },
@@ -922,7 +960,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -957,7 +995,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 22,
             port: port_,
           );
         },
@@ -993,7 +1031,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 23,
             port: port_,
           );
         },
@@ -1027,7 +1065,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 23,
+              funcId: 24,
               port: port_,
             );
           },
@@ -1067,7 +1105,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1103,7 +1141,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1134,7 +1172,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_next_step,
@@ -1168,7 +1206,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1204,7 +1242,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1242,7 +1280,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1280,7 +1318,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1310,7 +1348,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1342,7 +1380,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1732,8 +1770,8 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
   Photo dco_decode_photo(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return Photo(
       fileId: dco_decode_i_64(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -1746,6 +1784,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
       faces: dco_decode_list_face_bounds(arr[8]),
       owned: dco_decode_bool(arr[9]),
       favourite: dco_decode_bool(arr[10]),
+      hidden: dco_decode_bool(arr[11]),
     );
   }
 
@@ -2251,6 +2290,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
     var var_faces = sse_decode_list_face_bounds(deserializer);
     var var_owned = sse_decode_bool(deserializer);
     var var_favourite = sse_decode_bool(deserializer);
+    var var_hidden = sse_decode_bool(deserializer);
     return Photo(
       fileId: var_fileId,
       name: var_name,
@@ -2263,6 +2303,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
       faces: var_faces,
       owned: var_owned,
       favourite: var_favourite,
+      hidden: var_hidden,
     );
   }
 
@@ -2773,6 +2814,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
     sse_encode_list_face_bounds(self.faces, serializer);
     sse_encode_bool(self.owned, serializer);
     sse_encode_bool(self.favourite, serializer);
+    sse_encode_bool(self.hidden, serializer);
   }
 
   @protected
@@ -2908,6 +2950,10 @@ class GameEngineImpl extends RustOpaque implements GameEngine {
       .instance
       .api
       .crateApiEngineGameEngineGroups(that: this, minPhotos: minPhotos);
+
+  /// Whether hidden pictures take part. They do not unless this says so.
+  void includeHidden({required bool include}) => PeopleGameRust.instance.api
+      .crateApiEngineGameEngineIncludeHidden(that: this, include: include);
 
   Stream<IndexEvent> index() =>
       PeopleGameRust.instance.api.crateApiEngineGameEngineIndex(that: this);

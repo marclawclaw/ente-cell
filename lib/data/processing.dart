@@ -10,7 +10,9 @@ enum Activity { none, syncing, indexing, maintaining }
 /// Runs syncing and on-device face recognition, one at a time, and remembers how
 /// far they got so that any screen can show it.
 class Processing extends ChangeNotifier {
-  Processing(this.backend, this.settings);
+  Processing(this.backend, this.settings) {
+    backend.includeHidden(settings.includeHidden);
+  }
 
   final Backend backend;
   final Settings settings;
@@ -38,6 +40,12 @@ class Processing extends ChangeNotifier {
   double? progress;
 
   bool get isBusy => activity != Activity.none;
+
+  Future<void> includeHidden(bool include) {
+    settings.includeHidden = include;
+    backend.includeHidden(include);
+    return refreshStatus();
+  }
 
   Future<void> refreshStatus() async {
     try {

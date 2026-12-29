@@ -13,6 +13,9 @@ export '../src/rust/library.dart';
 /// What the screens need from the Rust side. Tests put a fake in its place.
 abstract class Backend {
   String get email;
+
+  /// Whether pictures that are hidden in Ente take part. They do not at first.
+  void includeHidden(bool include);
   Future<bool> consent();
   Future<void> giveConsent();
   Stream<SyncEvent> sync();
@@ -64,6 +67,8 @@ class RustBackend implements Backend {
 
   @override
   String get email => _engine.email();
+  @override
+  void includeHidden(bool include) => _engine.includeHidden(include: include);
   @override
   Future<bool> consent() => _engine.consent();
   @override

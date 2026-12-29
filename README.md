@@ -45,7 +45,8 @@ Accuracy is the share of your merges and cells that you did not have to correct
 in the review. Naming a face is not a correction.
 
 Settings has the grid size (4 × 5 by default), how many pictures a face needs to
-come up, how much space pictures may take, and buttons to clear pictures, reset
+come up, whether pictures you hid in Ente are included (they are not by default),
+how much space pictures may take, and buttons to clear pictures, reset
 face data, delete the recognition models and group faces again.
 
 It also shows whether Android lets the app go on loading and saving while you are

@@ -37,7 +37,7 @@ pub async fn set(
         return Ok(false);
     }
     // Hidden since the player starred it: the album would show it again.
-    if favourite && !library.is_visible(file_id)? {
+    if favourite && library.is_hidden(file_id)? {
         return Ok(false);
     }
     let file_key = library

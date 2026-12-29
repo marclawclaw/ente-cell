@@ -175,6 +175,10 @@ impl Engine {
         Ok(())
     }
 
+    pub fn include_hidden(&self, include: bool) {
+        self.library.include_hidden(include);
+    }
+
     pub fn email(&self) -> &str {
         &self.account.email
     }

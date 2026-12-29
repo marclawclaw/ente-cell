@@ -38,6 +38,9 @@ abstract class GameEngine implements RustOpaqueInterface {
 
   Future<List<FaceGroup>> groups({required int minPhotos});
 
+  /// Whether hidden pictures take part. They do not unless this says so.
+  void includeHidden({required bool include});
+
   Stream<IndexEvent> index();
 
   Future<void> logout();
@@ -171,6 +174,9 @@ class Photo {
   final bool owned;
   final bool favourite;
 
+  /// Only if hidden pictures are included.
+  final bool hidden;
+
   const Photo({
     required this.fileId,
     required this.name,
@@ -183,6 +189,7 @@ class Photo {
     required this.faces,
     required this.owned,
     required this.favourite,
+    required this.hidden,
   });
 
   @override
@@ -197,7 +204,8 @@ class Photo {
       albums.hashCode ^
       faces.hashCode ^
       owned.hashCode ^
-      favourite.hashCode;
+      favourite.hashCode ^
+      hidden.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -214,7 +222,8 @@ class Photo {
           albums == other.albums &&
           faces == other.faces &&
           owned == other.owned &&
-          favourite == other.favourite;
+          favourite == other.favourite &&
+          hidden == other.hidden;
 }
 
 @freezed

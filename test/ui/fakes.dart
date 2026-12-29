@@ -74,9 +74,13 @@ class FakeBackend implements Backend {
 
   /// Pictures that somebody else shared.
   final Set<int> shared = {};
+  final Set<int> hidden = {};
+  bool includesHidden = false;
 
   @override
   String get email => 'player@example.org';
+  @override
+  void includeHidden(bool include) => includesHidden = include;
   @override
   Future<bool> consent() async => consented;
   @override
@@ -204,6 +208,7 @@ class FakeBackend implements Backend {
         ],
         owned: !shared.contains(i),
         favourite: favourites.contains(i),
+        hidden: hidden.contains(i),
       ),
   ];
   @override

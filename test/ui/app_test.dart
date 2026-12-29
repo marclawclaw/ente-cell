@@ -447,6 +447,45 @@ void main() {
     expect(add, findsOneWidget);
   });
 
+  testWidgets('a hidden picture has a sign in place of the star', (
+    tester,
+  ) async {
+    backend.hidden.add(0);
+    await openGame(tester);
+    await tester.tap(cell(0));
+    await settle(tester);
+    expect(add, findsNothing);
+    await tester.tap(find.byIcon(Icons.visibility_off_outlined));
+    await settle(tester);
+    expect(find.textContaining('cannot be a favourite'), findsOneWidget);
+    expect(find.byType(PhotoScreen), findsOneWidget, reason: 'stays open');
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+    await settle(tester);
+    expect(add, findsOneWidget, reason: 'the next one is not hidden');
+  });
+
+  testWidgets('hidden pictures are left out until the settings say so', (
+    tester,
+  ) async {
+    await openApp(tester);
+    expect(backend.includesHidden, isFalse);
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Include hidden pictures'));
+    await tester.pumpAndSettle();
+    expect(backend.includesHidden, isTrue);
+    expect(find.textContaining('come up in games too'), findsOneWidget);
+
+    // Also after the app is opened again, but not for another account.
+    final reopened = FakeBackend();
+    Processing(reopened, settings);
+    expect(reopened.includesHidden, isTrue);
+    settings.clearAccount();
+    expect(settings.includeHidden, isFalse);
+  });
+
   testWidgets('favourites that did not reach Ente are saved later', (
     tester,
   ) async {

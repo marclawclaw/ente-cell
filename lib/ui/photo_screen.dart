@@ -378,15 +378,7 @@ class _Info extends StatelessWidget {
               ),
               Text(position, style: small),
               const SizedBox(width: 8),
-              IconButton(
-                tooltip: favourite
-                    ? 'Remove from favourites'
-                    : 'Add to favourites',
-                iconSize: 32,
-                color: favourite ? const Color(0xFFFFD54F) : Colors.white70,
-                onPressed: onFavourite,
-                icon: Icon(favourite ? Icons.star : Icons.star_border),
-              ),
+              photo.hidden ? _hidden() : _star(),
             ],
           ),
           if (photo.albums.isNotEmpty)
@@ -415,6 +407,28 @@ class _Info extends StatelessWidget {
       ),
     );
   }
+
+  Widget _star() => IconButton(
+    tooltip: favourite ? 'Remove from favourites' : 'Add to favourites',
+    iconSize: 32,
+    color: favourite ? const Color(0xFFFFD54F) : Colors.white70,
+    onPressed: onFavourite,
+    icon: Icon(favourite ? Icons.star : Icons.star_border),
+  );
+
+  /// In place of the star: Ente would show the picture among the favourites.
+  Widget _hidden() => const Tooltip(
+    message: 'Hidden in Ente, so it cannot be a favourite',
+    triggerMode: TooltipTriggerMode.tap,
+    child: Padding(
+      padding: EdgeInsets.all(8),
+      child: Icon(
+        Icons.visibility_off_outlined,
+        size: 32,
+        color: Colors.white70,
+      ),
+    ),
+  );
 
   Widget _line(IconData icon, String text, TextStyle? style) => Row(
     spacing: 8,

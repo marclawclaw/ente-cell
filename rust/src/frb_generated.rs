@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 165689204;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1167663869;
 
 // Section: executor
 
@@ -606,6 +606,55 @@ fn wire__crate__api__engine__GameEngine_groups_impl(
                     .await,
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__engine__GameEngine_include_hidden_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "GameEngine_include_hidden",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameEngine>,
+            >>::sse_decode(&mut deserializer);
+            let api_include = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::engine::GameEngine::include_hidden(&*api_that_guard, api_include);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -2282,6 +2331,7 @@ impl SseDecode for crate::api::engine::Photo {
         let mut var_faces = <Vec<crate::engine::FaceBounds>>::sse_decode(deserializer);
         let mut var_owned = <bool>::sse_decode(deserializer);
         let mut var_favourite = <bool>::sse_decode(deserializer);
+        let mut var_hidden = <bool>::sse_decode(deserializer);
         return crate::api::engine::Photo {
             file_id: var_fileId,
             name: var_name,
@@ -2294,6 +2344,7 @@ impl SseDecode for crate::api::engine::Photo {
             faces: var_faces,
             owned: var_owned,
             favourite: var_favourite,
+            hidden: var_hidden,
         };
     }
 }
@@ -2436,70 +2487,70 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         10 => wire__crate__api__engine__GameEngine_groups_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__engine__GameEngine_index_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__engine__GameEngine_logout_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__engine__GameEngine_open_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__engine__GameEngine_people_impl(port, ptr, rust_vec_len, data_len),
-        15 => {
+        12 => wire__crate__api__engine__GameEngine_index_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__engine__GameEngine_logout_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__engine__GameEngine_open_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__engine__GameEngine_people_impl(port, ptr, rust_vec_len, data_len),
+        16 => {
             wire__crate__api__engine__GameEngine_person_face_impl(port, ptr, rust_vec_len, data_len)
         }
-        16 => wire__crate__api__engine__GameEngine_photo_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__engine__GameEngine_prune_pictures_impl(
+        17 => wire__crate__api__engine__GameEngine_photo_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__engine__GameEngine_prune_pictures_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        18 => wire__crate__api__engine__GameEngine_regroup_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__engine__GameEngine_reset_face_data_impl(
+        19 => wire__crate__api__engine__GameEngine_regroup_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__engine__GameEngine_reset_face_data_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        21 => wire__crate__api__engine__GameEngine_set_favourite_impl(
+        22 => wire__crate__api__engine__GameEngine_set_favourite_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => wire__crate__api__engine__GameEngine_status_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__engine__GameEngine_sync_impl(port, ptr, rust_vec_len, data_len),
-        24 => {
+        23 => wire__crate__api__engine__GameEngine_status_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__engine__GameEngine_sync_impl(port, ptr, rust_vec_len, data_len),
+        25 => {
             wire__crate__api__engine__GameEngine_thumbnail_impl(port, ptr, rust_vec_len, data_len)
         }
-        25 => wire__crate__api__login__LoginAttempt_check_passkey_impl(
+        26 => wire__crate__api__login__LoginAttempt_check_passkey_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        27 => wire__crate__api__login__LoginAttempt_passkey_url_impl(
+        28 => wire__crate__api__login__LoginAttempt_passkey_url_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        28 => wire__crate__api__login__LoginAttempt_resend_code_impl(
+        29 => wire__crate__api__login__LoginAttempt_resend_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        29 => wire__crate__api__login__LoginAttempt_submit_code_impl(
+        30 => wire__crate__api__login__LoginAttempt_submit_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__login__LoginAttempt_submit_password_impl(
+        31 => wire__crate__api__login__LoginAttempt_submit_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        31 => wire__crate__api__engine__init_app_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__login__start_login_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__engine__init_app_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__login__start_login_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2514,8 +2565,9 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         2 => wire__crate__api__engine__GameEngine_cancel_indexing_impl(ptr, rust_vec_len, data_len),
         6 => wire__crate__api__engine__GameEngine_email_impl(ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__engine__GameEngine_returned_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__login__LoginAttempt_first_step_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__engine__GameEngine_include_hidden_impl(ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__engine__GameEngine_returned_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__login__LoginAttempt_first_step_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2803,6 +2855,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::Photo {
             self.faces.into_into_dart().into_dart(),
             self.owned.into_into_dart().into_dart(),
             self.favourite.into_into_dart().into_dart(),
+            self.hidden.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3273,6 +3326,7 @@ impl SseEncode for crate::api::engine::Photo {
         <Vec<crate::engine::FaceBounds>>::sse_encode(self.faces, serializer);
         <bool>::sse_encode(self.owned, serializer);
         <bool>::sse_encode(self.favourite, serializer);
+        <bool>::sse_encode(self.hidden, serializer);
     }
 }
 

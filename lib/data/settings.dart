@@ -69,6 +69,13 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether pictures that are hidden in Ente come up too.
+  bool get includeHidden => _preferences.getBool('includeHidden') ?? false;
+  set includeHidden(bool value) {
+    _preferences.setBool('includeHidden', value);
+    notifyListeners();
+  }
+
   int get cacheMegabytes => _preferences.getInt('cacheMegabytes') ?? 500;
   set cacheMegabytes(int value) {
     _preferences.setInt('cacheMegabytes', value);
@@ -112,6 +119,8 @@ class Settings extends ChangeNotifier {
   void clearAccount() {
     _preferences.remove('scores');
     _preferences.remove('unsaved');
+    // Whoever logs in next has not asked for it.
+    _preferences.remove('includeHidden');
     notifyListeners();
   }
 }

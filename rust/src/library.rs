@@ -4,7 +4,10 @@
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anyhow::Result;
@@ -67,6 +70,7 @@ const NOT_HIDDEN: &str = "NOT EXISTS (
 
 pub struct Library {
     connection: Mutex<Connection>,
+    include_hidden: AtomicBool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +103,8 @@ pub struct FileInfo {
     /// Whether it belongs to this user, and was not shared by somebody else.
     pub owned: bool,
     pub favourite: bool,
+    /// Only if hidden files are included.
+    pub hidden: bool,
 }
 
 /// What is needed to put files into an album.
@@ -116,7 +122,22 @@ impl Library {
         add_album_kinds(&connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
+            include_hidden: AtomicBool::new(false),
         })
+    }
+
+    /// Whether hidden files count as visible. They do not at first.
+    pub fn include_hidden(&self, include: bool) {
+        self.include_hidden.store(include, Ordering::Relaxed);
+    }
+
+    /// The condition for a file `f` to be visible to the player.
+    fn visible(&self) -> &'static str {
+        if self.include_hidden.load(Ordering::Relaxed) {
+            "TRUE"
+        } else {
+            NOT_HIDDEN
+        }
     }
 
     pub fn db(&self) -> MutexGuard<'_, Connection> {
@@ -282,7 +303,8 @@ impl Library {
     pub fn visible_ids(&self) -> Result<HashSet<i64>> {
         let db = self.db();
         let mut statement = db.prepare(&format!(
-            "SELECT DISTINCT f.id FROM files f WHERE {NOT_HIDDEN}"
+            "SELECT DISTINCT f.id FROM files f WHERE {}",
+            self.visible()
         ))?;
         Ok(statement
             .query_map([], |row| row.get(0))?
@@ -293,10 +315,11 @@ impl Library {
     pub fn indexable(&self, user_id: i64) -> Result<Vec<i64>> {
         let db = self.db();
         let mut statement = db.prepare(&format!(
-            "SELECT f.id FROM files f WHERE f.owner_id=?1 AND {NOT_HIDDEN}
+            "SELECT f.id FROM files f WHERE f.owner_id=?1 AND {}
              AND f.id NOT IN (SELECT id FROM index_failures)
              AND f.id NOT IN (SELECT id FROM ml_pending)
-             GROUP BY f.id ORDER BY max(f.taken_at) DESC"
+             GROUP BY f.id ORDER BY max(f.taken_at) DESC",
+            self.visible()
         ))?;
         Ok(statement
             .query_map([user_id], |row| row.get(0))?
@@ -306,7 +329,8 @@ impl Library {
     pub fn count_owned(&self, user_id: i64) -> Result<usize> {
         Ok(self.db().query_row(
             &format!(
-                "SELECT count(DISTINCT f.id) FROM files f WHERE f.owner_id=?1 AND {NOT_HIDDEN}"
+                "SELECT count(DISTINCT f.id) FROM files f WHERE f.owner_id=?1 AND {}",
+                self.visible()
             ),
             [user_id],
             |row| row.get::<_, i64>(0),
@@ -408,9 +432,9 @@ impl Library {
         )?)
     }
 
-    pub fn is_visible(&self, file_id: i64) -> Result<bool> {
+    pub fn is_hidden(&self, file_id: i64) -> Result<bool> {
         Ok(self.db().query_row(
-            &format!("SELECT EXISTS (SELECT 1 FROM files f WHERE f.id=?1 AND {NOT_HIDDEN})"),
+            &format!("SELECT EXISTS (SELECT 1 FROM files f WHERE f.id=?1 AND NOT {NOT_HIDDEN})"),
             [file_id],
             |row| row.get(0),
         )?)
@@ -434,10 +458,12 @@ impl Library {
         for batch in ids.chunks(ID_BATCH) {
             let mut statement = db.prepare(&format!(
                 "SELECT f.id,f.name,f.kind,f.taken_at,f.caption,f.latitude,f.longitude,a.name,
-                 f.owner_id,a.kind='favorites' AND a.owner_id=f.owner_id
+                 f.owner_id,a.kind='favorites' AND a.owner_id=f.owner_id,
+                 NOT {NOT_HIDDEN}
                  FROM files f LEFT JOIN albums a ON a.id=f.album_id
-                 WHERE f.id IN ({}) AND {NOT_HIDDEN} ORDER BY a.name",
-                placeholders(batch.len())
+                 WHERE f.id IN ({}) AND {} ORDER BY a.name",
+                placeholders(batch.len()),
+                self.visible()
             ))?;
             let mut rows = statement.query(params_from_iter(batch))?;
             while let Some(row) = rows.next()? {
@@ -456,6 +482,7 @@ impl Library {
                         albums: Vec::new(),
                         owned: row.get::<_, i64>(8)? == user_id,
                         favourite: false,
+                        hidden: row.get(10)?,
                     }),
                 };
                 // Those of other users do not count.
@@ -618,8 +645,8 @@ pub(crate) mod tests {
         add_file(&library, 2, 12, 1);
 
         assert_eq!(library.visible_ids().unwrap(), HashSet::from([10, 11]));
-        let visible = [10, 11, 12, 99].map(|id| library.is_visible(id).unwrap());
-        assert_eq!(visible, [true, true, false, false]);
+        let hidden = [10, 11, 12, 99].map(|id| library.is_hidden(id).unwrap());
+        assert_eq!(hidden, [false, false, true, false]);
         assert_eq!(library.indexable(7).unwrap(), [11, 10]);
         assert_eq!(library.count_owned(7).unwrap(), 2);
         assert_eq!(library.creation_times().unwrap().len(), 3);
@@ -630,6 +657,14 @@ pub(crate) mod tests {
             [11, 10]
         );
         assert_eq!(infos[1].albums, ["Aunties", "Beach"]);
+
+        library.include_hidden(true);
+        assert_eq!(library.visible_ids().unwrap(), HashSet::from([10, 11, 12]));
+        assert_eq!(library.indexable(7).unwrap(), [11, 10, 12]);
+        assert_eq!(library.count_owned(7).unwrap(), 3);
+        let infos = library.infos(&[10, 11, 12, 99], 7).unwrap();
+        let found: Vec<_> = infos.iter().map(|info| (info.id, info.hidden)).collect();
+        assert_eq!(found, [(11, false), (10, false), (12, true)]);
     }
 
     #[test]
