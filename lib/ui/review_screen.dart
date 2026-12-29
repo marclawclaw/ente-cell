@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/backend.dart';
+import '../data/device.dart';
 import '../data/preloader.dart';
 import '../data/settings.dart';
 import '../game/review.dart';
@@ -95,6 +96,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
       _saving = true;
       _error = null;
     });
+    await Device.keepRunning(_savePending);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (_pending!.isEmpty) _showScore();
+  }
+
+  Future<void> _savePending() async {
     for (final change in [..._pending!]) {
       try {
         final applied = await widget.backend.apply(
@@ -123,9 +131,6 @@ class _ReviewScreenState extends State<ReviewScreen> {
       if (!mounted) return;
       setState(() {});
     }
-    if (!mounted) return;
-    setState(() => _saving = false);
-    if (_pending!.isEmpty) _showScore();
   }
 
   void _showScore() {
@@ -218,6 +223,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
           spacing: 16,
           children: [
             Text('$done of $total saved'),
+            if (_saving)
+              const Text('You can leave the app, but do not swipe it away.'),
             LinearProgressIndicator(value: total == 0 ? 1 : done / total),
             if (_error case final error?)
               Text(

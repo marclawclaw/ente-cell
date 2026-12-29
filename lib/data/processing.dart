@@ -132,7 +132,7 @@ class Processing extends ChangeNotifier {
     progress = null;
     notifyListeners();
     try {
-      await work();
+      await Device.keepRunning(work);
     } catch (failure) {
       if (failure is AppError && failure.kind == ErrorKind.consentRequired) {
         needsConsent = true;

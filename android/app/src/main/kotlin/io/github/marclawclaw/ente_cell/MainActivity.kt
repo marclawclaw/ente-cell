@@ -10,13 +10,25 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "people_game/device")
             .setMethodCallHandler { call, result ->
-                if (call.method != "keepScreenOn") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
+                val on = call.arguments == true
+                when (call.method) {
+                    "keepScreenOn" -> {
+                        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (on) window.addFlags(flag) else window.clearFlags(flag)
+                    }
+                    "keepRunning" -> SyncService.set(this, on)
+                    else -> {
+                        result.notImplemented()
+                        return@setMethodCallHandler
+                    }
                 }
-                val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
                 result.success(null)
             }
+    }
+
+    override fun onDestroy() {
+        // Dart ends with the activity, and could not say that its work has stopped.
+        SyncService.set(this, false)
+        super.onDestroy()
     }
 }

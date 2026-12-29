@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:people_game/app.dart';
@@ -389,16 +390,35 @@ void main() {
     await drag(tester, cell(1), find.byKey(const ValueKey('Ignore')));
     await tester.pumpAndSettle();
     expect(find.text('Review'), findsOneWidget, reason: 'no faces left');
+    // Android has to know for how long to keep the app going.
+    final kept = <Object?>[];
+    const channel = MethodChannel('people_game/device');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'keepRunning') {
+        kept.add((call.arguments, backend.applied.length));
+      }
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
     backend.applyErrors.addAll([null, offline]);
     await tester.tap(find.text('Save 2 changes to Ente'));
     await tester.pumpAndSettle();
     expect(find.text('1 of 2 saved'), findsOneWidget);
     expect(find.textContaining('Could not reach Ente'), findsOneWidget);
+    expect(kept, [(true, 0), (false, 1)]);
     backend.applyResult = Applied.alreadySorted;
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(settings.scores.single.facesIgnored, 2);
     expect(backend.applied, hasLength(2));
+    expect(kept, [(true, 0), (false, 1), (true, 1), (false, 2)]);
   });
 
   testWidgets('taking a merged face out in review costs accuracy', (
