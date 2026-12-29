@@ -143,7 +143,7 @@ class Processing extends ChangeNotifier {
                 : downloaded / total;
             notifyListeners();
           case IndexEvent_Files(:final done, :final total):
-            _report('Looking for faces', done, total);
+            _report('Scanning pictures', done, total);
           case IndexEvent_Failed(:final error):
             throw error;
           case IndexEvent_Done():

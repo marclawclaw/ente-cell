@@ -218,7 +218,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Your faces are not here yet'), findsOneWidget);
     expect(find.textContaining('to sort'), findsNothing);
-    expect(find.textContaining('not looked at yet'), findsNothing);
+    expect(find.textContaining('not scanned yet'), findsNothing);
 
     backend.filesWithFaceData = 4088;
     await tester.tap(find.text('Try again'));
@@ -228,7 +228,7 @@ void main() {
 
   testWidgets('looks for faces on the device, then syncs', (tester) async {
     await openApp(tester);
-    await tester.tap(find.text('Look for faces on this device'));
+    await tester.tap(find.text('Scan on this device'));
     await tester.pumpAndSettle();
     expect(backend.calls, ['prune', 'sync', 'index', 'prune', 'sync']);
   });
@@ -582,6 +582,21 @@ void main() {
     expect(backend.calls, contains('logout'));
     expect(store.loggedIn, isFalse);
     expect(find.text('Continue'), findsOneWidget);
+  });
+
+  testWidgets('home says how many pictures are scanned', (tester) async {
+    await openApp(tester);
+    expect(
+      find.textContaining('4088 of 4210 pictures scanned for faces.'),
+      findsOneWidget,
+    );
+    backend.filesWithFaceData = 4210;
+    await tester.tap(find.byIcon(Icons.sync));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('All 4210 pictures scanned for faces.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('home counts what is left after saving', (tester) async {

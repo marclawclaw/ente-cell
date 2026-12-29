@@ -149,6 +149,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _consent()
           else ...[
             _playCard(),
+            if (widget.settings.scores.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _bestRuns(),
+            ],
             if (!_unread) ...[const SizedBox(height: 16), _faceData()],
           ],
           if (_processing.error case final error?)
@@ -160,8 +164,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           if (widget.settings.scores.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            _bestRuns(),
             const SizedBox(height: 24),
             Text('Past games', style: Theme.of(context).textTheme.titleMedium),
             for (final score in widget.settings.scores.take(5)) _past(score),
@@ -266,15 +268,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
         ] else if (status != null) ...[
           Text(
-            '${status.filesWithFaceData} of '
-            '${count(status.files, 'picture')} looked at, '
+            '${_scanned(status)} scanned for faces.\n'
             '${count(status.people, 'person', 'people')} named, '
-            '${status.ignored} ignored.'
+            '${count(status.ignored, 'face')} ignored.'
             '${status.filesFailed > 0 ? '\n${count(status.filesFailed, 'picture')} could not be read.' : ''}',
           ),
           if (missing > 0) ...[
             Text(
-              '${count(missing, 'picture')} not looked at yet. The Ente app '
+              '${count(missing, 'picture')} not scanned yet. The Ente app '
               'can do it, or this device can: it downloads each picture, so '
               'Wi-Fi and a charger help. You can stop at any time.',
             ),
@@ -283,12 +284,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 await _processing.index();
                 if (_processing.error == null && mounted) await _sync();
               },
-              child: const Text('Look for faces on this device'),
+              child: const Text('Scan on this device'),
             ),
           ],
         ],
       ],
     );
+  }
+
+  static String _scanned(EngineStatus status) {
+    final done = status.filesWithFaceData, all = status.files;
+    return done >= all && all > 1
+        ? 'All $all pictures'
+        : '$done of ${count(all, 'picture')}';
   }
 
   Widget _bestRuns() {
