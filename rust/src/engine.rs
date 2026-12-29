@@ -324,9 +324,9 @@ impl Engine {
     }
 
     /// Unsorted groups seen in at least `min_photos` visible pictures, in the order
-    /// to sort them. Those that look like somebody with a name come first, person by
-    /// person, so that they can be merged: the person in most pictures first. Then
-    /// follow the others, biggest first.
+    /// to sort them. Those that look like somebody with a name come first, so that
+    /// they can be merged: `IN_PLAY` people at a time, the ones in most pictures
+    /// first. Then follow the others, biggest first.
     pub fn groups(&self, min_photos: usize) -> Result<Vec<FaceGroup>> {
         let mut unnamed = self.unnamed()?;
         unnamed.retain(|(group, _)| group.photos >= min_photos);
@@ -341,22 +341,28 @@ impl Engine {
             .enumerate()
             .map(|(rank, person)| (person.id, rank))
             .collect();
-        // Beyond every person for those that look like nobody.
-        let order = |group: &FaceGroup| match similar.get(&group.id) {
-            Some(like) => (
-                ranks.get(&like.person_id).copied().unwrap_or(usize::MAX),
-                like.distance,
-            ),
-            None => (usize::MAX, f64::MAX),
+        let mut alike: HashMap<String, Vec<(f64, FaceGroup)>> = HashMap::new();
+        let mut others = Vec::new();
+        for (group, _) in unnamed {
+            match similar.get(&group.id) {
+                Some(like) => alike
+                    .entry(like.person_id.clone())
+                    .or_default()
+                    .push((like.distance, group)),
+                None => others.push(group),
+            }
+        }
+        let bigger = |a: &FaceGroup, b: &FaceGroup| {
+            (Reverse(a.photos), &a.id).cmp(&(Reverse(b.photos), &b.id))
         };
-        let mut groups: Vec<FaceGroup> = unnamed.into_iter().map(|(group, _)| group).collect();
-        groups.sort_by(|a, b| {
-            let (x, y) = (order(a), order(b));
-            x.0.cmp(&y.0)
-                .then_with(|| x.1.total_cmp(&y.1))
-                .then_with(|| (Reverse(a.photos), &a.id).cmp(&(Reverse(b.photos), &b.id)))
+        others.sort_by(bigger);
+        let mut people: Vec<_> = alike.into_iter().collect();
+        people.sort_by_key(|(id, _)| (ranks.get(id).copied().unwrap_or(usize::MAX), id.clone()));
+        let people = people.into_iter().map(|(_, mut groups)| {
+            groups.sort_by(|(x, a), (y, b)| x.total_cmp(y).then_with(|| bigger(a, b)));
+            groups.into_iter().map(|(_, group)| group).collect()
         });
-        Ok(groups)
+        Ok(deal(people.collect(), others))
     }
 
     fn resemblances(
@@ -749,4 +755,64 @@ impl Engine {
 /// Face IDs start with the ID of their file.
 fn file_id_of(face_id: &str) -> Option<i64> {
     face_id.split_once('_')?.0.parse().ok()
+}
+
+/// How many people the faces on the grid look like, as far as possible.
+const IN_PLAY: usize = 4;
+
+/// Takes turns between the first `IN_PLAY` people, each with the groups that look
+/// like them. When one has no more, the next person takes the place, and when there
+/// is nobody left for it, `others` do.
+fn deal(people: Vec<Vec<FaceGroup>>, others: Vec<FaceGroup>) -> Vec<FaceGroup> {
+    let mut waiting = people.into_iter().map(Vec::into_iter);
+    let mut others = others.into_iter();
+    let mut in_play = Vec::new();
+    let mut deck = Vec::new();
+    loop {
+        in_play.retain(|groups: &std::vec::IntoIter<_>| !groups.as_slice().is_empty());
+        in_play.extend(waiting.by_ref().take(IN_PLAY - in_play.len()));
+        let mut turn: Vec<FaceGroup> = in_play.iter_mut().filter_map(Iterator::next).collect();
+        turn.extend(others.by_ref().take(IN_PLAY - turn.len()));
+        if turn.is_empty() {
+            return deck;
+        }
+        // IDs are random. In a fixed order, each column of the grid would be a person.
+        turn.sort_by(|a, b| a.id.cmp(&b.id));
+        deck.append(&mut turn);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn four_people_take_turns() {
+        let groups = |name: &str, count: usize| -> Vec<FaceGroup> {
+            (0..count)
+                .map(|number| FaceGroup {
+                    id: format!("{name}{number}"),
+                    faces: 1,
+                    photos: 1,
+                })
+                .collect()
+        };
+        let people = ["a", "b", "c", "d", "e"].into_iter().zip([9, 3, 1, 3, 2]);
+        let people = people.map(|(name, count)| groups(name, count)).collect();
+        let deck = deal(people, groups("x", 5));
+        let ids: Vec<&str> = deck.iter().map(|group| group.id.as_str()).collect();
+        let turns: Vec<String> = ids.chunks(4).map(|turn| turn.join(" ")).collect();
+        assert_eq!(
+            turns,
+            [
+                "a0 b0 c0 d0",
+                "a1 b1 d1 e0", // Somebody new for c, who has no more.
+                "a2 b2 d2 e1",
+                "a3 x0 x1 x2", // Nobody is left to take turns with a.
+                "a4 x3 x4 a5",
+                "a6 a7 a8",
+            ]
+        );
+        assert!(deal(Vec::new(), Vec::new()).is_empty());
+    }
 }

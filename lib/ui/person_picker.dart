@@ -68,6 +68,8 @@ class _PersonPickerState extends State<PersonPicker> {
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
+                if (snapshot.connectionState != ConnectionState.done)
+                  const LinearProgressIndicator(),
                 if (snapshot.error case final error?)
                   Text(describeError(error)),
                 Expanded(

@@ -254,19 +254,39 @@ pub fn resemblances(
 }
 
 /// How much each person looks like the closest of the given groups, worked out
-/// as in Ente's app. People it cannot tell about are left out.
+/// as in Ente's app, but from its rounded index, which is
+/// faster. People it cannot tell about are left out.
 pub fn likeness(
     store: &MlStore,
     group_ids: &[String],
     person_ids: &HashSet<String>,
 ) -> Result<HashMap<String, f64>> {
-    let mut best: HashMap<String, f64> = HashMap::new();
+    let mut averages = Vec::new();
     for group_id in group_ids {
-        for (person_id, value) in store.max_similarities_to_persons(group_id, person_ids)? {
-            best.entry(person_id)
-                .and_modify(|known| *known = known.max(value))
-                .or_insert(value);
-        }
+        averages.extend(store.get_vector(Index::ClusterCentroid, group_id)?);
+    }
+    if averages.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut cluster_people = store.db().get_cluster_id_to_person_id()?;
+    cluster_people.retain(|_, person_id| person_ids.contains(person_id));
+    if cluster_people.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let everybody = SearchParams {
+        limit: Some(cluster_people.len()),
+        max_distance: None,
+        exact: true,
+        allowed_keys: Some(cluster_people.keys().cloned().collect()),
+    };
+    let mut best: HashMap<String, f64> = HashMap::new();
+    // All at once: a game can merge many groups, and people can have thousands.
+    let found = store.bulk_search(Index::ClusterCentroid, &averages, &everybody)?;
+    for person in found.into_iter().flatten() {
+        let value = 1.0 - f64::from(person.distance);
+        best.entry(cluster_people[&person.key].clone())
+            .and_modify(|known| *known = known.max(value))
+            .or_insert(value);
     }
     Ok(best)
 }
@@ -403,7 +423,8 @@ mod tests {
         assert!(like(&["left"], &everybody).is_empty());
 
         refresh_averages(&store).unwrap();
-        let near = |value: f64, degrees: f64| (value - degrees.to_radians().cos()).abs() < 0.001;
+        // The index rounds the averages.
+        let near = |value: f64, degrees: f64| (value - degrees.to_radians().cos()).abs() < 0.005;
         let left = like(&["left"], &everybody);
         assert!(near(left["ann"], 10.0) && near(left["bob"], 30.0));
         // Merged groups: the best match of either counts.
@@ -475,7 +496,7 @@ mod tests {
     /// Run with `--release -- --ignored --nocapture`.
     #[test]
     #[ignore = "measures"]
-    fn resemblances_of_a_big_library() {
+    fn a_big_library() {
         let directory = tempfile::tempdir().unwrap();
         let store = MlStore::open(directory.path().join("faces.db")).unwrap();
         let faces: Vec<FaceRow> = (0..5000).map(|id| face(id, id as f64 * 0.07)).collect();
@@ -503,6 +524,13 @@ mod tests {
         let start = std::time::Instant::now();
         let found = resemblances(&store, &groups, &people, &HashMap::new()).unwrap();
         println!("{} found in {:?}", found.len(), start.elapsed());
+
+        // Forty groups merged in a game, and somebody to pick for them.
+        let merged: Vec<String> = groups.into_keys().take(40).collect();
+        let everybody = people.into_keys().collect();
+        let start = std::time::Instant::now();
+        let found = likeness(&store, &merged, &everybody).unwrap();
+        println!("{} alike in {:?}", found.len(), start.elapsed());
     }
 
     #[test]
