@@ -14,6 +14,8 @@ class PersonPicker extends StatefulWidget {
   });
 
   final Backend backend;
+
+  /// In the order to show them.
   final Future<List<PersonInfo>> people;
 
   /// Given to other faces in this review; choosing one again means them.

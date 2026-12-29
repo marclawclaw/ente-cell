@@ -60,11 +60,22 @@ pub async fn sync(session: &Session, library: &Library) -> Result<()> {
 }
 
 pub fn records(library: &Library) -> Result<Vec<Record>> {
+    read(library, None)
+}
+
+pub fn record(library: &Library, id: &str) -> Result<Option<Record>> {
+    Ok(read(library, Some(id))?.pop())
+}
+
+/// Everybody, or only the person with this ID.
+fn read(library: &Library, id: Option<&str>) -> Result<Vec<Record>> {
     let rows: Vec<(String, i64, String)> = {
         let db = library.db();
-        let mut statement = db.prepare("SELECT id,updated_at,data FROM people ORDER BY id")?;
+        let mut statement = db.prepare(
+            "SELECT id,updated_at,data FROM people WHERE ?1 IS NULL OR id=?1 ORDER BY id",
+        )?;
         statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .query_map([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?
     };
     Ok(rows

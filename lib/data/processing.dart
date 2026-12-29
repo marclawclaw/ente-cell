@@ -17,6 +17,10 @@ class Processing extends ChangeNotifier {
   String? error;
   bool needsConsent = false;
 
+  /// Whether the last sync did not get to the end, so that what is here may be
+  /// only a part.
+  bool syncFailed = false;
+
   /// What is going on, in words, and how far along (null if unknown).
   String detail = '';
   double? progress;
@@ -33,7 +37,22 @@ class Processing extends ChangeNotifier {
   }
 
   Future<void> sync({int? cacheLimitBytes}) => _run(Activity.syncing, () async {
+    syncFailed = true;
     if (cacheLimitBytes != null) await backend.prunePictures(cacheLimitBytes);
+    try {
+      await _syncOnce();
+    } on AppError catch (failure) {
+      if (failure.kind != ErrorKind.offline) rethrow;
+      // Often a hiccup, as when the phone changes networks. What was read until
+      // then is kept.
+      _report('Trying to reach Ente again', 0, 0);
+      await Future<void>.delayed(const Duration(seconds: 3));
+      await _syncOnce();
+    }
+    syncFailed = false;
+  });
+
+  Future<void> _syncOnce() async {
     await for (final event in backend.sync()) {
       switch (event) {
         case SyncEvent_Progress(:final stage, :final done, :final total):
@@ -53,7 +72,7 @@ class Processing extends ChangeNotifier {
           break;
       }
     }
-  });
+  }
 
   /// Turns on face recognition for the account, then reads the library.
   Future<void> giveConsent() async {

@@ -50,7 +50,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   static const _readyAhead = 5;
 
   Timer? _tick;
-  bool _started = false;
+  bool _started = false, _ready = false;
   int _loaded = 0;
   bool _dragging = false;
   bool _over = false;
@@ -63,7 +63,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     _load();
   }
 
-  /// The clock only starts once the whole grid can be seen and opened.
+  /// The player starts the game, best once the whole grid can be seen and opened.
   Future<void> _load() async {
     // Lets the first frame come before the work.
     await Future<void>.value();
@@ -74,7 +74,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             if (mounted && !_started) setState(() => _loaded++);
           }),
     ]);
-    _start();
+    if (!mounted) return;
+    if (!_started) {
+      setState(() => _ready = true);
+      _prepareNext();
+    }
+    // The review shows them. There is time for that until then.
+    _preloader.people().ignore();
   }
 
   void _start() {
@@ -194,12 +200,28 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             spacing: 16,
             children: [
               Text(
-                'Getting the pictures ready',
+                _ready ? 'Ready to play' : 'Getting the pictures ready',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              LinearProgressIndicator(value: _loaded / total),
-              Text('$_loaded of $total faces. The clock is not running yet.'),
-              TextButton(onPressed: _start, child: const Text('Start now')),
+              LinearProgressIndicator(value: _ready ? 1 : _loaded / total),
+              Text('$_loaded of $total faces'),
+              // Grey until everything is there, then green.
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(220, 64),
+                  textStyle: Theme.of(context).textTheme.titleLarge,
+                ),
+                onPressed: _ready ? _start : null,
+                child: const Text('Start game'),
+              ),
+              // Keeps its place, so that nothing jumps under the finger.
+              Visibility.maintain(
+                visible: !_ready,
+                child: TextButton(
+                  onPressed: _ready ? null : _start,
+                  child: const Text('Start without waiting'),
+                ),
+              ),
             ],
           ),
         ),

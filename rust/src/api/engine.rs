@@ -183,8 +183,9 @@ impl GameEngine {
         .await
     }
 
-    pub async fn people(&self) -> AppResult<Vec<PersonInfo>> {
-        read(&self.inner, |engine| engine.people()).await
+    /// Those who look most like the faces of the given groups come first.
+    pub async fn people(&self, like_group_ids: Vec<String>) -> AppResult<Vec<PersonInfo>> {
+        read(&self.inner, move |engine| engine.people(&like_group_ids)).await
     }
 
     /// Path of a JPEG showing the clearest face of a group.

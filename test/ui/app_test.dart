@@ -92,6 +92,7 @@ void main() {
     WidgetTester tester, {
     int faces = 30,
     GameLength length = GameLength.twoMinutes,
+    bool start = true,
   }) async {
     phone(tester);
     final watch = _Watch();
@@ -121,6 +122,10 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await settle(tester);
+    if (start) {
+      await tester.tap(find.text('Start game'));
+      await settle(tester);
+    }
     return watch;
   }
 
@@ -172,6 +177,42 @@ void main() {
     expect(find.text('2 min'), findsNothing);
     expect(backend.consented, isFalse);
     await tester.tap(find.text('Turn on'));
+    await tester.pumpAndSettle();
+    expect(find.text('30 faces to sort'), findsOneWidget);
+  });
+
+  testWidgets('tries again when Ente cannot be reached', (tester) async {
+    backend.syncErrors.add(offline);
+    await openApp(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(backend.calls, ['prune', 'sync', 'sync']);
+    expect(find.textContaining('Could not reach Ente'), findsNothing);
+
+    backend.syncErrors.addAll([offline, offline]);
+    await tester.tap(find.byIcon(Icons.sync));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not reach Ente'), findsOneWidget);
+    // What was read before can be played with.
+    expect(find.text('30 faces to sort'), findsOneWidget);
+  });
+
+  testWidgets('claims nothing about faces that were never read', (
+    tester,
+  ) async {
+    backend
+      ..filesWithFaceData = 0
+      ..syncErrors.addAll([offline, offline]);
+    await openApp(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Your faces are not here yet'), findsOneWidget);
+    expect(find.textContaining('to sort'), findsNothing);
+    expect(find.textContaining('not looked at yet'), findsNothing);
+
+    backend.filesWithFaceData = 4088;
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('30 faces to sort'), findsOneWidget);
   });
@@ -315,6 +356,7 @@ void main() {
     await tester.tap(cell(0));
     await settle(tester);
     watch.elapsed = const Duration(minutes: 2);
+    await settle(tester); // The game looks at the clock now and then.
     await tester.pumpAndSettle();
     expect(find.byType(PhotoScreen), findsNothing);
     expect(find.text('Review'), findsOneWidget);
@@ -402,6 +444,8 @@ void main() {
     expect(find.text('2 faces to sort'), findsOneWidget);
     await tester.tap(find.text('No limit'));
     await settle(tester);
+    await tester.tap(find.text('Start game'));
+    await settle(tester);
     for (final index in [0, 1]) {
       await drag(tester, cell(index), find.byKey(const ValueKey('Ignore')));
     }
@@ -425,16 +469,31 @@ void main() {
     expect(find.text('Email'), findsOneWidget);
   });
 
-  testWidgets('the clock waits for the pictures', (tester) async {
+  testWidgets('the player starts the game once the pictures are there', (
+    tester,
+  ) async {
     final gate = backend.faceGate = Completer<void>();
-    final watch = await openGame(tester);
+    final watch = await openGame(tester, start: false);
+    final button = find.widgetWithText(FilledButton, 'Start game');
+    bool enabled() => tester.widget<FilledButton>(button).enabled;
+    expect(enabled(), isFalse);
     expect(find.text('Getting the pictures ready'), findsOneWidget);
     expect(watch.isRunning, isFalse);
+    expect(backend.fetched, isNot(contains('p1')));
     gate.complete();
+    await settle(tester);
+    expect(find.text('Ready to play'), findsOneWidget);
+    expect(enabled(), isTrue);
+    expect(cell(0), findsNothing);
+    expect(watch.isRunning, isFalse);
+    expect(backend.fetched, containsAll(['g0', 'g19', 'photo 0']));
+    // The people to choose from in the review come last.
+    expect(backend.fetched, containsAll(['p1', 'p2', 'p3']));
+    expect(backend.fetched.toList().indexOf('p1'), greaterThan(20));
+    await tester.tap(button);
     await settle(tester);
     expect(cell(0), findsOneWidget);
     expect(watch.isRunning, isTrue);
-    expect(backend.fetched, containsAll(['g0', 'g19', 'photo 0']));
     // Five more wait behind the twenty on the grid, and one more per move.
     expect(backend.fetched, contains('g24'));
     expect(backend.fetched, isNot(contains('g25')));
@@ -444,8 +503,8 @@ void main() {
 
   testWidgets('the player need not wait for the pictures', (tester) async {
     backend.faceGate = Completer<void>();
-    final watch = await openGame(tester);
-    await tester.tap(find.text('Start now'));
+    final watch = await openGame(tester, start: false);
+    await tester.tap(find.text('Start without waiting'));
     await settle(tester);
     expect(cell(0), findsOneWidget);
     expect(watch.isRunning, isTrue);
@@ -453,7 +512,7 @@ void main() {
 
   testWidgets('leaving while the pictures load ends the game', (tester) async {
     backend.faceGate = Completer<void>();
-    final watch = await openGame(tester);
+    final watch = await openGame(tester, start: false);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('open'), findsOneWidget);
@@ -490,8 +549,8 @@ void main() {
     tester,
   ) async {
     final gate = backend.photoGate = Completer<void>();
-    await openGame(tester);
-    await tester.tap(find.text('Start now'));
+    await openGame(tester, start: false);
+    await tester.tap(find.text('Start without waiting'));
     await settle(tester);
     await drag(tester, cell(10), find.byKey(const ValueKey('Skip')));
     gate.complete();
@@ -525,6 +584,30 @@ void main() {
     await tester.tap(find.text('2 min'));
     await settle(tester);
     expect(backend.calls, ['prune']);
-    expect(cell(0), findsOneWidget);
+    expect(find.text('Ready to play'), findsOneWidget);
+  });
+
+  testWidgets('the most likely person comes first', (tester) async {
+    backend.likeChen = 'g1';
+    await openGame(tester, faces: 2);
+    await finish(tester);
+    for (final (id, first, last) in [
+      ('g0', 'Alice', 'Chen'),
+      ('g1', 'Chen', 'Alice'),
+    ]) {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(ValueKey('review $id')),
+          matching: find.text('Name'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text(first)).dy,
+        lessThan(tester.getTopLeft(find.text(last)).dy),
+      );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+    }
   });
 }

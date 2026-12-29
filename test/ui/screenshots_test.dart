@@ -68,6 +68,8 @@ void main() {
 
     await tester.tap(find.text('5 min'));
     await settle();
+    await tester.tap(find.text('Start game'));
+    await settle();
     await drag(0, cell(6));
     await drag(9, cell(6));
     await drag(3, find.byKey(const ValueKey('Ignore')));

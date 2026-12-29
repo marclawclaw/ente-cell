@@ -28,6 +28,9 @@ class FakeBackend implements Backend {
   final List<String> calls = [];
   bool consented = true;
 
+  /// A group whose most likely person is Chen, not Alice.
+  String? likeChen;
+
   /// Faces and pictures that were asked for.
   final Set<String> fetched = {};
 
@@ -42,6 +45,11 @@ class FakeBackend implements Backend {
 
   /// Files whose preview cannot be fetched.
   final Set<int> withoutThumbnail = {};
+
+  int filesWithFaceData = 4088;
+
+  /// Errors for the next calls of [sync], in order.
+  final List<AppError> syncErrors = [];
 
   /// Errors for the next calls of [apply], in order; null means success.
   final List<Object?> applyErrors = [];
@@ -63,6 +71,10 @@ class FakeBackend implements Backend {
       return;
     }
     yield const SyncEvent.progress(stage: SyncStage.albums, done: 1, total: 2);
+    if (syncErrors.isNotEmpty) {
+      yield SyncEvent.failed(error: syncErrors.removeAt(0));
+      return;
+    }
     yield const SyncEvent.done();
   }
 
@@ -78,7 +90,7 @@ class FakeBackend implements Backend {
   @override
   Future<EngineStatus> status() async => EngineStatus(
     files: 4210,
-    filesWithFaceData: 4088,
+    filesWithFaceData: filesWithFaceData,
     filesMissingFaceData: 122,
     filesToDownload: 0,
     filesFailed: 0,
@@ -93,10 +105,19 @@ class FakeBackend implements Backend {
   @override
   Future<List<FaceGroup>> groups({required int minPhotos}) async => _groups;
   @override
-  Future<List<PersonInfo>> people() async => [
-    for (final (id, name) in [('p1', 'Alice'), ('p2', 'Bruno'), ('p3', 'Chen')])
-      PersonInfo(id: id, name: name, photos: BigInt.from(12)),
-  ];
+  Future<List<PersonInfo>> people({List<String> like = const []}) async {
+    final people = [
+      for (final (id, name) in [
+        ('p1', 'Alice'),
+        ('p2', 'Bruno'),
+        ('p3', 'Chen'),
+      ])
+        PersonInfo(id: id, name: name, photos: BigInt.from(12)),
+    ];
+    // Somebody looks like Chen.
+    return like.contains(likeChen) ? people.reversed.toList() : people;
+  }
+
   @override
   Future<String> groupFace(String groupId) {
     fetched.add(groupId);
@@ -104,7 +125,11 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<String> personFace(String personId) => SynchronousFuture(personId);
+  Future<String> personFace(String personId) {
+    fetched.add(personId);
+    return SynchronousFuture(personId);
+  }
+
   @override
   Future<String> thumbnail(int fileId) => withoutThumbnail.contains(fileId)
       ? Future.error(const AppError(kind: ErrorKind.other, message: ''))

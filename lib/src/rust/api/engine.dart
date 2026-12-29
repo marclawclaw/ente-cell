@@ -51,7 +51,8 @@ abstract class GameEngine implements RustOpaqueInterface {
     cacheDirectory: cacheDirectory,
   );
 
-  Future<List<PersonInfo>> people();
+  /// Those who look most like the faces of the given groups come first.
+  Future<List<PersonInfo>> people({required List<String> likeGroupIds});
 
   Future<String> personFace({required String personId});
 

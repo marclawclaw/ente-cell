@@ -4,7 +4,8 @@ import 'dart:collection';
 import 'backend.dart';
 
 typedef _Job = ({
-  String groupId,
+  /// None for the face of a person, which every game needs in the end.
+  String? groupId,
   Future<void> Function() work,
   Completer<void> done,
 });
@@ -28,7 +29,8 @@ class Preloader {
 
   int _limit = _beforeGame;
   int _running = 0;
-  final Queue<_Job> _faces = Queue(), _pictures = Queue();
+  bool _stopped = false;
+  final Queue<_Job> _faces = Queue(), _pictures = Queue(), _people = Queue();
   final Map<String, Future<void>> _cells = {};
 
   /// Completes once the cell of this group is ready, or cannot be. Faces go
@@ -45,18 +47,37 @@ class Preloader {
     ]),
   );
 
+  /// Fetches the faces of people to choose from in the review. Everything else
+  /// goes first.
+  Future<void> people() async {
+    final List<PersonInfo> people;
+    try {
+      people = await backend.people();
+    } catch (_) {
+      return; // Reported where somebody is chosen.
+    }
+    if (_stopped) return;
+    await Future.wait([
+      for (final person in people)
+        _queue(_people, null, () => backend.personFace(person.id)),
+    ]);
+  }
+
   void gameStarted() => _limit = _duringGame;
 
   /// Drops what has not begun yet for any other group.
   void keepOnly(Set<String> groupIds) =>
-      _drop((job) => !groupIds.contains(job.groupId));
+      _drop((job) => job.groupId != null && !groupIds.contains(job.groupId));
 
-  /// Drops what has not begun yet.
-  void stop() => _drop((_) => true);
+  /// Drops what has not begun yet, for good.
+  void stop() {
+    _stopped = true;
+    _drop((_) => true);
+  }
 
   /// Nobody waits for a dropped cell any longer, but it may be asked for again.
   void _drop(bool Function(_Job job) unwanted) {
-    for (final queue in [_faces, _pictures]) {
+    for (final queue in [_faces, _pictures, _people]) {
       for (final job in queue.where(unwanted).toList()) {
         queue.remove(job);
         _cells.remove(job.groupId);
@@ -84,7 +105,7 @@ class Preloader {
 
   Future<void> _queue(
     Queue<_Job> queue,
-    String groupId,
+    String? groupId,
     Future<void> Function() work,
   ) {
     final job = (groupId: groupId, work: work, done: Completer<void>());
@@ -99,14 +120,20 @@ class Preloader {
     } catch (error) {
       // Shown, or tried again, where the picture is needed. Without a connection
       // the others would fail as well, only slower.
-      if (_isOffline(error)) stop();
+      if (_isOffline(error)) _drop((_) => true);
     }
     job.done.complete();
   }
 
   void _next() {
-    while (_running < _limit && (_faces.isNotEmpty || _pictures.isNotEmpty)) {
-      final job = (_faces.isNotEmpty ? _faces : _pictures).removeFirst();
+    while (_running < _limit) {
+      final queue = [
+        _faces,
+        _pictures,
+        _people,
+      ].where((queue) => queue.isNotEmpty).firstOrNull;
+      if (queue == null) return;
+      final job = queue.removeFirst();
       _running++;
       _run(job).whenComplete(() {
         _running--;

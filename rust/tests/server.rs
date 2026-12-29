@@ -23,6 +23,8 @@ use people_game::{
 
 const FACE_VALUES: usize = 192;
 const CLIP_VALUES: usize = 512;
+/// Somebody who looks a little like person 0.
+const LIKE_ANN: usize = 5;
 
 fn jpeg() -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -39,6 +41,11 @@ fn face_of(person: usize, wobble: f32) -> Vec<f32> {
     let mut values = vec![0.0; FACE_VALUES];
     values[person] = (1.0 - wobble * wobble).sqrt();
     values[100 + person] = wobble;
+    if person == LIKE_ANN {
+        // Close to person 0, though not close enough to share a group.
+        values[person] *= 0.75_f32.sqrt();
+        values[0] = 0.5 * (1.0 - wobble * wobble).sqrt();
+    }
     values
 }
 
@@ -174,7 +181,7 @@ fn sorting_faces_end_to_end() -> TestResult {
         tablet.sync(|_, _, _| {}).await?;
         assert_eq!(tablet.groups(1)?.len(), 4);
         assert_eq!(
-            phone.people()?.len(),
+            phone.people(&[])?.len(),
             0,
             "nothing is sent before the review"
         );
@@ -190,7 +197,7 @@ fn sorting_faces_end_to_end() -> TestResult {
             Applied::Saved
         );
 
-        let people = phone.people()?;
+        let people = phone.people(&[])?;
         assert_eq!(people.len(), 1);
         assert_eq!((people[0].name.as_str(), people[0].photos), ("Ann", 4));
         assert_eq!(phone.status()?.ignored, 1);
@@ -217,8 +224,59 @@ fn sorting_faces_end_to_end() -> TestResult {
         );
 
         phone.sync(|_, _, _| {}).await?;
-        assert_eq!(phone.people()?[0].photos, 5);
+        assert_eq!(phone.people(&[])?[0].photos, 5);
         assert_eq!(phone.groups(1)?.len(), 1);
+
+        // Somebody who looks a little like Ann, and Bob, who does not. Bob is in
+        // more pictures than the others together.
+        let mut added = Vec::new();
+        for (at, person) in [
+            (0, LIKE_ANN),
+            (1, 6),
+            (2, 6),
+            (3, 6),
+            (4, 6),
+            (5, 6),
+            (6, 6),
+        ] {
+            let title = format!("later {at}.jpg");
+            let id = add_photo(&session, &store, album, &key, &title, &[person]).await?;
+            added.push(id);
+        }
+        phone.sync(|_, _, _| {}).await?;
+        let groups = phone.groups(1)?;
+        let group_of = |id: i64| -> TestResult<String> {
+            for group in &groups {
+                let photos = phone.group_photos(std::slice::from_ref(&group.id))?;
+                if photos.iter().any(|photo| photo.file.id == id) {
+                    return Ok(group.id.clone());
+                }
+            }
+            panic!("no group has file {id}")
+        };
+        let (like_ann, bob) = (group_of(added[0])?, group_of(added[1])?);
+        let named = Target::NewPerson { name: "Bob".into() };
+        assert_eq!(phone.apply(&change(named, &[&bob])).await?, Applied::Saved);
+        let order = |like: &[String]| -> TestResult<Vec<String>> {
+            Ok(phone.people(like)?.into_iter().map(|p| p.name).collect())
+        };
+        assert_eq!(order(&[])?, ["Bob", "Ann"]);
+        assert_eq!(order(std::slice::from_ref(&like_ann))?, ["Ann", "Bob"]);
+        // A device that only knows Ann and Bob from the server agrees.
+        let laptop = device(&endpoint, &account, &home.path().join("laptop")).await?;
+        laptop.sync(|_, _, _| {}).await?;
+        let same = laptop.groups(1)?.into_iter().find(|group| {
+            laptop
+                .group_photos(std::slice::from_ref(&group.id))
+                .is_ok_and(|photos| photos.iter().any(|photo| photo.file.id == added[0]))
+        });
+        let names: Vec<String> = laptop
+            .people(&[same.unwrap().id])?
+            .into_iter()
+            .map(|person| person.name)
+            .collect();
+        assert_eq!(names, ["Ann", "Bob"]);
+        phone.apply(&change(Target::Ignore, &[&like_ann])).await?;
 
         // Clearing the caches loses nothing that is on the server.
         phone.regroup().await?;
@@ -228,7 +286,8 @@ fn sorting_faces_end_to_end() -> TestResult {
         assert_eq!(phone.groups(1)?.len(), 0);
         phone.sync(|_, _, _| {}).await?;
         assert_eq!(phone.groups(1)?.len(), 1);
-        assert_eq!(phone.people()?[0].photos, 5);
+        let photos: Vec<usize> = phone.people(&[])?.iter().map(|p| p.photos).collect();
+        assert_eq!(photos, [6, 5]);
 
         phone.logout().await?;
         assert!(

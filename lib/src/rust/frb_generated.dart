@@ -138,6 +138,7 @@ abstract class PeopleGameRustApi extends BaseApi {
 
   Future<List<PersonInfo>> crateApiEngineGameEnginePeople({
     required GameEngine that,
+    required List<String> likeGroupIds,
   });
 
   Future<String> crateApiEngineGameEnginePersonFace({
@@ -684,6 +685,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
   @override
   Future<List<PersonInfo>> crateApiEngineGameEnginePeople({
     required GameEngine that,
+    required List<String> likeGroupIds,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -693,6 +695,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
             that,
             serializer,
           );
+          sse_encode_list_String(likeGroupIds, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -705,14 +708,17 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           decodeErrorData: sse_decode_app_error,
         ),
         constMeta: kCrateApiEngineGameEnginePeopleConstMeta,
-        argValues: [that],
+        argValues: [that, likeGroupIds],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiEngineGameEnginePeopleConstMeta =>
-      const TaskConstMeta(debugName: "GameEngine_people", argNames: ["that"]);
+      const TaskConstMeta(
+        debugName: "GameEngine_people",
+        argNames: ["that", "likeGroupIds"],
+      );
 
   @override
   Future<String> crateApiEngineGameEnginePersonFace({
@@ -2821,8 +2827,12 @@ class GameEngineImpl extends RustOpaque implements GameEngine {
   Future<void> logout() =>
       PeopleGameRust.instance.api.crateApiEngineGameEngineLogout(that: this);
 
-  Future<List<PersonInfo>> people() =>
-      PeopleGameRust.instance.api.crateApiEngineGameEnginePeople(that: this);
+  /// Those who look most like the faces of the given groups come first.
+  Future<List<PersonInfo>> people({required List<String> likeGroupIds}) =>
+      PeopleGameRust.instance.api.crateApiEngineGameEnginePeople(
+        that: this,
+        likeGroupIds: likeGroupIds,
+      );
 
   Future<String> personFace({required String personId}) => PeopleGameRust
       .instance

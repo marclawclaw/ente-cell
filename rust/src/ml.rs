@@ -137,6 +137,52 @@ pub fn cluster(
     }
 }
 
+/// Works out the average face of every group that has none yet, or an old one.
+/// Groups that came with a person from the server start without.
+pub fn refresh_averages(store: &MlStore) -> Result<()> {
+    let ids: HashSet<String> = store
+        .db()
+        .get_all_cluster_id_to_face_ids()?
+        .into_keys()
+        .collect();
+    // Only faces whose data is here can count. Others would make a group look out
+    // of date for ever.
+    let mut left: HashMap<String, i64> = store
+        .db()
+        .get_cluster_to_indexed_face_ids(&ids)?
+        .into_iter()
+        .map(|(id, face_ids)| (id, face_ids.len() as i64))
+        .collect();
+    // Each call does a limited amount.
+    while !left.is_empty() {
+        let done = store.refresh_cluster_averages(&left, &HashSet::new(), 1)?;
+        let before = left.len();
+        left.retain(|id, _| !done.contains(id));
+        if left.len() == before {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// How much each person looks like the closest of the given groups, worked out
+/// as in Ente's app. People it cannot tell about are left out.
+pub fn likeness(
+    store: &MlStore,
+    group_ids: &[String],
+    person_ids: &HashSet<String>,
+) -> Result<HashMap<String, f64>> {
+    let mut best: HashMap<String, f64> = HashMap::new();
+    for group_id in group_ids {
+        for (person_id, value) in store.max_similarities_to_persons(group_id, person_ids)? {
+            best.entry(person_id)
+                .and_modify(|known| *known = known.max(value))
+                .or_insert(value);
+        }
+    }
+    Ok(best)
+}
+
 /// Merges the people known to the server into the locally computed groups.
 ///
 /// Groups the user has not named exist only here, so they have to survive.
@@ -195,6 +241,8 @@ fn stored(result: ml_store::Result<()>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use ente_photos::ml_db::{FACE_ML_VERSION, FaceRow};
+
     use super::*;
 
     fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
@@ -212,6 +260,71 @@ mod tests {
                 ((*id).to_owned(), faces)
             })
             .collect()
+    }
+
+    fn face(file_id: i64, degrees: f64) -> FaceRow {
+        let mut embedding = vec![0.0; 192];
+        (embedding[1], embedding[0]) = degrees.to_radians().sin_cos();
+        FaceRow {
+            file_id,
+            face_id: format!("{file_id}_face"),
+            detection_json: "{}".to_owned(),
+            embedding,
+            score: 0.95,
+            blur: 200.0,
+            is_sideways: false,
+            image_height: 600,
+            image_width: 800,
+            ml_version: FACE_ML_VERSION,
+        }
+    }
+
+    #[test]
+    fn people_from_the_server_are_compared_by_their_closest_group() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("faces.db")).unwrap();
+        store
+            .bulk_insert_faces(&[
+                face(1, 0.0),
+                face(2, 90.0),
+                face(3, 40.0),
+                face(4, 10.0),
+                face(5, 80.0),
+            ])
+            .unwrap();
+        // None of these groups were made here, so none has an average yet.
+        store
+            .replace_person_links(&PersonLinks {
+                face_clusters: map(&[
+                    ("1_face", "ann 1"),
+                    ("2_face", "ann 2"),
+                    // Known to the person, but its data is not here.
+                    ("9_face", "ann 2"),
+                    ("3_face", "bob"),
+                    ("4_face", "left"),
+                    ("5_face", "right"),
+                ]),
+                cluster_people: map(&[("ann 1", "ann"), ("ann 2", "ann"), ("bob", "bob")]),
+            })
+            .unwrap();
+        let everybody = HashSet::from(["ann".to_owned(), "bob".to_owned()]);
+        let like = |groups: &[&str], people: &HashSet<String>| {
+            let groups: Vec<String> = groups.iter().map(|id| (*id).to_owned()).collect();
+            likeness(&store, &groups, people).unwrap()
+        };
+        assert!(like(&["left"], &everybody).is_empty());
+
+        refresh_averages(&store).unwrap();
+        let near = |value: f64, degrees: f64| (value - degrees.to_radians().cos()).abs() < 0.001;
+        let left = like(&["left"], &everybody);
+        assert!(near(left["ann"], 10.0) && near(left["bob"], 30.0));
+        // Merged groups: the best match of either counts.
+        let both = like(&["left", "right"], &everybody);
+        assert!(near(both["ann"], 10.0) && near(both["bob"], 30.0));
+        let bob = HashSet::from(["bob".to_owned()]);
+        assert_eq!(like(&["left"], &bob).len(), 1);
+        assert!(like(&["unknown"], &everybody).is_empty());
+        assert!(like(&[], &everybody).is_empty());
     }
 
     #[test]

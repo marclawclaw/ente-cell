@@ -17,8 +17,8 @@ This is an independent app. It is not made, endorsed or supported by Ente.
 1. Log in with your Ente account. The app reads your albums and the face data
    that your Ente apps have already made. If pictures are missing face data, this
    app can look for faces itself, on your device.
-2. Pick 2 minutes, 5 minutes or no limit. A grid of unnamed faces
-   appears once its pictures are ready, and the clock starts.
+2. Pick 2 minutes, 5 minutes or no limit. Once the pictures are ready, Start game
+   goes green. Tap it to see a grid of unnamed faces.
 3. Sort them:
    - **Tap** a face to see its pictures, with the face circled, the date and the
      album. Pinch to zoom, swipe for the next one, tap to go back.
@@ -28,7 +28,8 @@ This is an independent app. It is not made, endorsed or supported by Ente.
    - **Drag to Ignore** (bottom left, or the left side) for strangers.
    - **Undo** takes back the last move.
 4. When time is up, or you tap Finish, review the result: name each face, pick a
-   person you already have, take out a wrong merge, ignore, or skip.
+   person you already have (the most likely ones come first), take out a wrong
+   merge, ignore, or skip.
 5. Save. **Only now does anything change in Ente.** Then you get your score.
 
 Accuracy is the share of your merges and cells that you did not have to correct

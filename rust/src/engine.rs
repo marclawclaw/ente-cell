@@ -228,7 +228,12 @@ impl Engine {
         let rejected = people::rejected(&people::records(&self.library)?);
         ml::cluster(&self.library, &self.store, rejected, |done, total| {
             progress(SyncStage::Grouping, done, total);
-        })
+        })?;
+        // Only the order of people in the review depends on it.
+        if let Err(error) = ml::refresh_averages(&self.store) {
+            log::warn!("average faces: {error:#}");
+        }
+        Ok(())
     }
 
     /// Runs face recognition here for files that have none. Returns how many were
@@ -326,8 +331,9 @@ impl Engine {
         Ok(groups)
     }
 
-    /// People that can be picked in the review, most pictures first.
-    pub fn people(&self) -> Result<Vec<PersonInfo>> {
+    /// People that can be picked in the review: those who look most like the faces
+    /// of the given groups first, then those in most pictures.
+    pub fn people(&self, like_group_ids: &[String]) -> Result<Vec<PersonInfo>> {
         let visible = self.library.visible_ids()?;
         let mut people: Vec<PersonInfo> = people::records(&self.library)?
             .into_iter()
@@ -343,8 +349,17 @@ impl Engine {
                 name: record.person.name,
             })
             .collect();
+        let ids = people.iter().map(|person| person.id.clone()).collect();
+        let likeness = ml::likeness(&self.store, like_group_ids, &ids)?;
+        let like = |person: &PersonInfo| likeness.get(&person.id).copied().unwrap_or(-1.0);
         people.sort_by(|a, b| {
-            (b.photos, a.name.to_lowercase(), &a.id).cmp(&(a.photos, b.name.to_lowercase(), &b.id))
+            like(b).total_cmp(&like(a)).then_with(|| {
+                (b.photos, a.name.to_lowercase(), &a.id).cmp(&(
+                    a.photos,
+                    b.name.to_lowercase(),
+                    &b.id,
+                ))
+            })
         });
         Ok(people)
     }
@@ -358,10 +373,8 @@ impl Engine {
     }
 
     pub async fn person_face(&self, person_id: &str) -> Result<PathBuf> {
-        let record = people::records(&self.library)?
-            .into_iter()
-            .find(|record| record.id == person_id)
-            .context("this person no longer exists")?;
+        let record =
+            people::record(&self.library, person_id)?.context("this person no longer exists")?;
         let document: serde_json::Value = serde_json::from_str(&record.data)?;
         let mut faces: Vec<String> = document["avatarFaceID"]
             .as_str()

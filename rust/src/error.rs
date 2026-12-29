@@ -2,6 +2,7 @@
 
 use ente_accounts::Error as AccountError;
 use ente_core::http;
+use ente_photos::{files, ml_data, people};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorKind {
@@ -54,7 +55,7 @@ impl From<anyhow::Error> for AppError {
                 if let Some(error) = cause.downcast_ref::<AccountError>() {
                     return account_kind(error);
                 }
-                cause.downcast_ref::<http::Error>().and_then(http_kind)
+                http_error(cause).and_then(http_kind)
             })
             .unwrap_or(ErrorKind::Other);
         Self {
@@ -77,6 +78,27 @@ fn account_kind(error: &AccountError) -> Option<ErrorKind> {
     }
 }
 
+/// The errors of Ente's crates pass for the HTTP error in them, so that it does not
+/// appear in the chain itself.
+fn http_error<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a http::Error> {
+    if let Some(ente_collections::Error::Http(error)) = cause.downcast_ref() {
+        return Some(error);
+    }
+    if let Some(ml_data::Error::Http(error)) = cause.downcast_ref() {
+        return Some(error);
+    }
+    if let Some(people::Error::Http(error)) = cause.downcast_ref() {
+        return Some(error);
+    }
+    match cause.downcast_ref() {
+        Some(
+            files::Error::Http(error)
+            | files::Error::Collections(ente_collections::Error::Http(error)),
+        ) => Some(error),
+        _ => cause.downcast_ref(),
+    }
+}
+
 fn http_kind(error: &http::Error) -> Option<ErrorKind> {
     match error {
         http::Error::Network(_) => Some(ErrorKind::Offline),
@@ -84,5 +106,42 @@ fn http_kind(error: &http::Error) -> Option<ErrorKind> {
             Some(ErrorKind::SessionExpired)
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn http_errors_are_recognised_inside_those_of_ente() {
+        // Refused at once, like a name that cannot be looked up.
+        let offline = || async {
+            let client = http::client_builder().build().unwrap();
+            let request = client.get("http://127.0.0.1:1").send();
+            http::Error::from(request.await.unwrap_err())
+        };
+        let expired = || http::Error::Http {
+            status: 401,
+            path: "/collections/v2".into(),
+        };
+        let kind = |error: anyhow::Error| AppError::from(error.context("while syncing")).kind;
+
+        assert_eq!(kind(offline().await.into()), ErrorKind::Offline);
+        for error in [
+            ente_collections::Error::Http(offline().await).into(),
+            ml_data::Error::Http(offline().await).into(),
+            people::Error::Http(offline().await).into(),
+            files::Error::Http(offline().await).into(),
+            files::Error::Collections(ente_collections::Error::Http(offline().await)).into(),
+            AccountError::Http(offline().await).into(),
+        ] {
+            assert_eq!(kind(error), ErrorKind::Offline);
+        }
+        assert_eq!(
+            kind(ente_collections::Error::Http(expired()).into()),
+            ErrorKind::SessionExpired
+        );
+        assert_eq!(kind(anyhow::anyhow!("else")), ErrorKind::Other);
     }
 }

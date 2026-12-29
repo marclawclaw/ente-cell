@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/backend.dart';
+import '../data/preloader.dart';
 import '../data/settings.dart';
 import '../game/review.dart';
 import '../game/score.dart';
@@ -34,7 +35,20 @@ class ReviewScreen extends StatefulWidget {
 class _ReviewScreenState extends State<ReviewScreen> {
   Review get review => widget.review;
 
-  late final Future<List<PersonInfo>> _people = widget.backend.people();
+  late final Preloader _preloader = Preloader(widget.backend, warm: warmImage);
+
+  @override
+  void initState() {
+    super.initState();
+    // Whatever the game had no time for.
+    _preloader.people().ignore();
+  }
+
+  @override
+  void dispose() {
+    _preloader.stop();
+    super.dispose();
+  }
 
   /// Once saving has begun, what is left to save. Decisions are final then.
   List<PlannedChange>? _pending;
@@ -45,13 +59,17 @@ class _ReviewScreenState extends State<ReviewScreen> {
   String? _error;
 
   Future<void> _assign(ReviewItem item) async {
+    final faces = item.faces.isEmpty ? item.cell.faces : item.faces;
+    final people = widget.backend.people(
+      like: [for (final face in faces) face.id],
+    );
     final choice = await showModalBottomSheet<Decision>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => PersonPicker(
         backend: widget.backend,
-        people: _people,
+        people: people,
         newNames: review.newNames,
       ),
     );

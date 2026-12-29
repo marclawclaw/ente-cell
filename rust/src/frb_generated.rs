@@ -793,6 +793,7 @@ fn wire__crate__api__engine__GameEngine_people_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameEngine>,
             >>::sse_decode(&mut deserializer);
+            let api_like_group_ids = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::error::AppError>(
@@ -814,8 +815,11 @@ fn wire__crate__api__engine__GameEngine_people_impl(
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
-                        let output_ok =
-                            crate::api::engine::GameEngine::people(&*api_that_guard).await?;
+                        let output_ok = crate::api::engine::GameEngine::people(
+                            &*api_that_guard,
+                            api_like_group_ids,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,

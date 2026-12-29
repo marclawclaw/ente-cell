@@ -135,8 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _consent()
           else ...[
             _playCard(),
-            const SizedBox(height: 16),
-            _faceData(),
+            if (!_unread) ...[const SizedBox(height: 16), _faceData()],
           ],
           if (_processing.error case final error?)
             Padding(
@@ -174,7 +173,22 @@ class _HomeScreenState extends State<HomeScreen> {
     ],
   );
 
+  /// Nothing can be said about the faces if reading them never got that far.
+  bool get _unread =>
+      !_processing.isBusy &&
+      _processing.syncFailed &&
+      _processing.status?.filesWithFaceData == 0;
+
   Widget _playCard() {
+    if (_unread) {
+      return _Panel(
+        title: 'Your faces are not here yet',
+        children: [
+          const Text('Reading them from Ente did not finish.'),
+          FilledButton(onPressed: _sync, child: const Text('Try again')),
+        ],
+      );
+    }
     final status = _processing.status;
     final canPlay = !_processing.isBusy && !_starting && status != null;
     return _Panel(

@@ -17,7 +17,10 @@ abstract class Backend {
   void cancelIndexing();
   Future<EngineStatus> status();
   Future<List<FaceGroup>> groups({required int minPhotos});
-  Future<List<PersonInfo>> people();
+
+  /// Those who look most like the faces of these groups come first, then those
+  /// in most pictures.
+  Future<List<PersonInfo>> people({List<String> like = const []});
 
   /// These four give the path of a JPEG on this device.
   Future<String> groupFace(String groupId);
@@ -68,13 +71,14 @@ class RustBackend implements Backend {
   Future<List<FaceGroup>> groups({required int minPhotos}) =>
       _engine.groups(minPhotos: minPhotos);
   @override
-  Future<List<PersonInfo>> people() => _engine.people();
+  Future<List<PersonInfo>> people({List<String> like = const []}) =>
+      _engine.people(likeGroupIds: like);
   @override
   Future<String> groupFace(String groupId) =>
       _once('face $groupId', () => _engine.groupFace(groupId: groupId));
   @override
   Future<String> personFace(String personId) =>
-      _engine.personFace(personId: personId);
+      _once('person $personId', () => _engine.personFace(personId: personId));
   @override
   Future<String> thumbnail(int fileId) =>
       _once('thumbnail $fileId', () => _engine.thumbnail(fileId: fileId));
