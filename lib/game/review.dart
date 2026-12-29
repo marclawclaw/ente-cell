@@ -100,7 +100,8 @@ class Review {
           ReviewItem._(cell, const IgnoreCell()),
       ],
       merges = game.merges,
-      skippedInGame = game.skipped.length;
+      skippedInGame = game.skipped.length,
+      _skipped = {for (final cell in game.skipped) ...cell.ids};
 
   /// So that the names that matter most come first, should the player stop early.
   /// Settled once: the list must not jump while it is being worked on.
@@ -116,6 +117,16 @@ class Review {
   final List<ReviewItem> items;
   final int merges;
   final int skippedInGame;
+  final Set<String> _skipped;
+
+  /// The faces the player has decided on, if only to leave them as they are.
+  Set<String> get decided => {
+    ..._skipped,
+    for (final item in items) ...[
+      ...item.removed,
+      if (item.decision is! Undecided) ...item.cell.ids,
+    ],
+  };
 
   List<ReviewItem> get kept => [
     for (final item in items)

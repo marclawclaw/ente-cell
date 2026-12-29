@@ -725,6 +725,58 @@ void main() {
     expect((settings.unsaved.single as UnsavedFavourite).fileId, 9);
   });
 
+  testWidgets('what is decided in a game replaces what was left of another', (
+    tester,
+  ) async {
+    settings.unsaved = const [
+      UnsavedFaces(
+        Change(
+          target: Target.newPerson(name: 'Ann'),
+          groupIds: ['g0', 'g1', 'elsewhere'],
+        ),
+      ),
+      UnsavedFaces(Change(target: Target.ignore(), groupIds: ['g0'])),
+    ];
+    await openGame(tester);
+    await finish(tester);
+    await tester.tap(find.text('Ignore').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save 1 change to Ente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    expect(backend.applied.single.groupIds, ['g0']);
+    final left = settings.unsaved.single as UnsavedFaces;
+    expect(left.change.groupIds, ['g1', 'elsewhere']);
+  });
+
+  testWidgets('somebody named again in another game is one person', (
+    tester,
+  ) async {
+    settings.unsaved = const [
+      UnsavedFaces(
+        Change(
+          target: Target.newPerson(name: 'Ann'),
+          groupIds: ['elsewhere'],
+        ),
+      ),
+    ];
+    await openGame(tester);
+    await finish(tester);
+    await tester.tap(find.text('Name').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'ann');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New person: ann'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save 1 change to Ente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    expect(backend.applied.single.groupIds, ['g0', 'elsewhere']);
+    expect(settings.unsaved, isEmpty);
+  });
+
   testWidgets('a change that Ente keeps refusing is given up', (tester) async {
     settings.unsaved = [
       const UnsavedFaces(
@@ -799,8 +851,10 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    settings.unsaved = const [UnsavedFavourite(0, true)];
     await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('1 change from your games'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
     await tester.pumpAndSettle();
     expect(backend.calls, contains('logout'));
@@ -882,6 +936,7 @@ void main() {
 
   testWidgets('an unreadable login can be replaced', (tester) async {
     final store = FakeStore(backend)..broken = true;
+    settings.includeHidden = true;
     await openApp(tester, store: store);
     expect(find.text('Try again'), findsOneWidget);
     await tester.tap(find.text('Log in again'));
@@ -890,6 +945,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.loggedIn, isFalse);
     expect(find.text('Email'), findsOneWidget);
+    expect(settings.includeHidden, isFalse);
   });
 
   testWidgets('the player starts the game once the pictures are there', (

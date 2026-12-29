@@ -200,7 +200,9 @@ impl Indexer<'_> {
         // Kept until the analysis is over: dropping it deletes the file.
         let mut original = None;
         let image = if source.kind == MediaKind::Video {
-            ImageSource::Bytes(photos::download_thumbnail(self.session, source).await?)
+            ImageSource::Bytes(
+                photos::download_thumbnail(self.session, source, &Transfer::default()).await?,
+            )
         } else {
             let file =
                 Original::download(self.session, source, self.temporary, &Transfer::default())

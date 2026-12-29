@@ -7,9 +7,14 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use ente_core::{Session, crypto::blob, http};
+use ente_core::{
+    Session,
+    crypto::{blob, stream::DecryptingWriter},
+    http,
+};
 use ente_image::{BoundedDecodeOptions, ImageInput, decode_bounded, image_compression};
 use ente_ml::face::thumbnail::{FaceBox, generate_face_thumbnails};
+use futures_util::StreamExt;
 use serde::Deserialize;
 
 use crate::{
@@ -52,7 +57,10 @@ impl PhotoCache {
     pub async fn thumbnail(&self, attempt: &Attempt<Session>, source: &Source) -> Result<PathBuf> {
         let path = self.path(THUMBNAILS, &source.id.to_string());
         if !touch(&path) {
-            store(&path, &download_thumbnail(&attempt.with, source).await?)?;
+            store(
+                &path,
+                &download_thumbnail(&attempt.with, source, &attempt.progress).await?,
+            )?;
         }
         Ok(path)
     }
@@ -243,9 +251,25 @@ impl Original {
     ) -> Result<Self> {
         let directory = tempfile::tempdir_in(parent)?;
         let path = directory.path().join("original");
-        ente_photos::files::download(session, source.id, &source.key, &source.file_header, || {
-            Ok(progress.counting(fs::File::create(&path)?))
-        })
+        // As Ente's crate does it, but that does not tell what has arrived.
+        http::retry_if(
+            http::RetryProfile::Background,
+            || async {
+                let output = fs::File::create(&path)?;
+                let mut output = DecryptingWriter::new(&source.file_header, &source.key, output);
+                let address = format!("/files/download/v3/{}", source.id);
+                fetch(
+                    session,
+                    &address,
+                    progress,
+                    |bytes| Ok(output.write(bytes)?),
+                )
+                .await?;
+                output.finish()?;
+                Ok(())
+            },
+            is_retryable,
+        )
         .await?;
         let path = if source.kind == MediaKind::LivePhoto {
             ente_live_photo::extract_to_directory(&path, directory.path())?
@@ -276,36 +300,59 @@ impl std::fmt::Display for NoThumbnail {
 
 impl std::error::Error for NoThumbnail {}
 
-pub async fn download_thumbnail(session: &Session, source: &Source) -> Result<Vec<u8>> {
+pub async fn download_thumbnail(
+    session: &Session,
+    source: &Source,
+    progress: &Transfer,
+) -> Result<Vec<u8>> {
+    let header = source.thumbnail_header.as_ref().ok_or(NoThumbnail)?;
+    let encrypted = http::retry_if(
+        http::RetryProfile::Interactive,
+        || async {
+            let mut encrypted = Vec::new();
+            let address = format!("/files/thumbnail/v3/{}", source.id);
+            fetch(session, &address, progress, |bytes| {
+                encrypted.extend_from_slice(bytes);
+                Ok(())
+            })
+            .await?;
+            Ok(encrypted)
+        },
+        is_retryable,
+    )
+    .await?;
+    Ok(blob::decrypt(&encrypted, header, &source.key)?)
+}
+
+fn is_retryable(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<http::Error>()
+        .is_some_and(http::Error::is_retryable)
+}
+
+/// Passes on what is stored at the signed address that the server gives out.
+async fn fetch(
+    session: &Session,
+    address: &str,
+    progress: &Transfer,
+    mut take: impl FnMut(&[u8]) -> Result<()>,
+) -> Result<()> {
     #[derive(Deserialize)]
     struct Signed {
         url: String,
     }
-    let header = source.thumbnail_header.as_ref().ok_or(NoThumbnail)?;
-    let encrypted = http::retry(|| async {
-        let signed: Signed = session
-            .api
-            .get(&format!("/files/thumbnail/v3/{}", source.id))
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await?;
-        // The signed address belongs to the storage provider, so it must not get
-        // the account's token: use the bare client.
-        session
-            .api
-            .http()
-            .get(&signed.url)
-            .send()
-            .await?
-            .error_for_status()?
-            .bytes()
-            .await
-    })
-    .await?;
-    Ok(blob::decrypt(&encrypted, header, &source.key)?)
+    let answer = session.api.get(address).send().await?;
+    let signed: Signed = answer.error_for_code().await?.json().await?;
+    // The signed address belongs to the storage provider, so it must not get the
+    // account's token: use the bare client.
+    let stored = session.api.http().get(&signed.url).send().await?;
+    let mut body = std::pin::pin!(stored.error_for_status()?.bytes_stream());
+    while let Some(bytes) = body.next().await {
+        let bytes = bytes?;
+        progress.arrived(bytes.len());
+        take(&bytes)?;
+    }
+    Ok(())
 }
 
 fn decode(path: &Path) -> Result<ente_image::DecodedImage> {

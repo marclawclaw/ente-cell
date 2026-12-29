@@ -1,7 +1,6 @@
 //! Downloads that start again if they hang once the user is back in the app.
 
 use std::{
-    io,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -75,12 +74,8 @@ impl Transfer {
         result
     }
 
-    /// Counts what is written.
-    pub fn counting<W>(&self, output: W) -> Counting<'_, W> {
-        Counting {
-            output,
-            progress: self,
-        }
+    pub fn arrived(&self, bytes: usize) {
+        self.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
     }
 
     async fn has_stopped(&self) -> bool {
@@ -97,29 +92,8 @@ impl Transfer {
     }
 }
 
-pub struct Counting<'a, W> {
-    output: W,
-    progress: &'a Transfer,
-}
-
-impl<W: io::Write> io::Write for Counting<'_, W> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let written = self.output.write(bytes)?;
-        self.progress
-            .bytes
-            .fetch_add(written as u64, Ordering::Relaxed);
-        Ok(written)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.output.flush()
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
-
     use super::*;
 
     /// Does the work while the user comes back twice. Tells which connection it
@@ -157,8 +131,7 @@ mod tests {
         let ended = while_returning(async |attempt| {
             for _ in 0..20 {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                let mut output = attempt.progress.counting(Vec::new());
-                output.write_all(b"some").unwrap();
+                attempt.progress.arrived(4);
             }
         });
         assert_eq!(ended.await, (1, 1));

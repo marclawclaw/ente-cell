@@ -135,7 +135,10 @@ fn http_kind(error: &http::Error) -> Option<ErrorKind> {
         http::Error::Http { status: 401, .. } | http::Error::Api { status: 401, .. } => {
             Some(ErrorKind::SessionExpired)
         }
-        http::Error::Http { .. } | http::Error::Api { .. } if error.is_retryable() => {
+        // Ente's server also gives 500 for what it will never do.
+        http::Error::Http { status, .. } | http::Error::Api { status, .. }
+            if *status != 500 && error.is_retryable() =>
+        {
             Some(ErrorKind::Busy)
         }
         _ => None,
@@ -178,6 +181,7 @@ mod tests {
         for (status, expected) in [
             (429, ErrorKind::Busy),
             (503, ErrorKind::Busy),
+            (500, ErrorKind::Other),
             (400, ErrorKind::Other),
         ] {
             let path = "/collections/add-files".into();

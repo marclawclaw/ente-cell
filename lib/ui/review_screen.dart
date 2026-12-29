@@ -143,15 +143,33 @@ class _ReviewScreenState extends State<ReviewScreen>
   }
 
   /// What an earlier game could not save yet, and this one does not change.
-  List<Unsaved> _earlier = const [];
+  List<Unsaved> _earlier = [];
 
   void _keepEarlier() {
     final starred = {for (final change in favourites.kept) change.fileId};
-    _earlier = [
-      for (final unsaved in widget.settings.unsaved)
-        if (unsaved is! UnsavedFavourite || !starred.contains(unsaved.fileId))
-          unsaved,
-    ];
+    final decided = review.decided;
+    _earlier = [];
+    for (final unsaved in widget.settings.unsaved) {
+      switch (unsaved) {
+        case UnsavedFavourite(:final fileId):
+          if (!starred.contains(fileId)) _earlier.add(unsaved);
+        case UnsavedFaces():
+          final left = unsaved.without(decided);
+          if (left != null && !_joinNamesake(left)) _earlier.add(left);
+      }
+    }
+  }
+
+  /// Somebody new gets the same name again: that is one person, not two.
+  bool _joinNamesake(UnsavedFaces earlier) {
+    if (earlier.newName == null) return false;
+    for (final (i, (planned, unsaved)) in _pending!.indexed) {
+      if (unsaved is UnsavedFaces && unsaved.newName == earlier.newName) {
+        _pending![i] = (planned, unsaved.also(earlier.change.groupIds));
+        return true;
+      }
+    }
+    return false;
   }
 
   /// If the app is closed now, it saves the rest when it is next opened.

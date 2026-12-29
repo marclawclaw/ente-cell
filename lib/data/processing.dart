@@ -47,12 +47,19 @@ class Processing extends ChangeNotifier {
     return refreshStatus();
   }
 
+  int _refreshes = 0;
+
   Future<void> refreshStatus() async {
+    // What an earlier one finds may be out of date by now.
+    final number = ++_refreshes;
     try {
       final groups = await backend.groups(minPhotos: 1);
-      status = await backend.status();
+      final found = await backend.status();
+      if (number != _refreshes) return;
+      status = found;
       unsorted = groups;
     } catch (failure) {
+      if (number != _refreshes) return;
       error = describeError(failure);
     }
     notifyListeners();

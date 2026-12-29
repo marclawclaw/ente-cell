@@ -60,9 +60,7 @@ class _GateState extends State<_Gate> {
     if (!await confirm(
           context,
           title: 'Log in again?',
-          text:
-              'Pictures and face data kept by this app are deleted from this '
-              'device. Nothing changes in your Ente account.',
+          text: logoutWarning(widget.settings),
           yes: 'Continue',
         ) ||
         !mounted) {
@@ -70,6 +68,8 @@ class _GateState extends State<_Gate> {
     }
     setState(() {
       widget.settings.unsaved = const [];
+      // Whoever logs in next has not asked for it.
+      widget.settings.includeHidden = false;
       _backend = widget.store.reset().then((_) => null);
     });
   }

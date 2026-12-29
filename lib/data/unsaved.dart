@@ -49,6 +49,32 @@ class UnsavedFaces extends Unsaved {
 
   final Change change;
 
+  /// What the player calls somebody that Ente does not know yet.
+  String? get newName => switch (change.target) {
+    Target_NewPerson(:final name) => name.trim().toLowerCase(),
+    _ => null,
+  };
+
+  /// The same decision for more faces.
+  UnsavedFaces also(List<String> groupIds) => UnsavedFaces(
+    Change(target: change.target, groupIds: [...change.groupIds, ...groupIds]),
+    failures: failures,
+  );
+
+  /// What is left without the faces decided on since, if anything.
+  UnsavedFaces? without(Set<String> groupIds) {
+    final left = [
+      for (final id in change.groupIds)
+        if (!groupIds.contains(id)) id,
+    ];
+    return left.isEmpty
+        ? null
+        : UnsavedFaces(
+            Change(target: change.target, groupIds: left),
+            failures: failures,
+          );
+  }
+
   @override
   Future<Applied> save(Backend backend) => backend.apply(change);
   @override

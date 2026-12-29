@@ -40,7 +40,7 @@ const PARALLEL_PICTURES: usize = 3;
 /// for the originals.
 const PARALLEL_THUMBNAILS: usize = 4;
 /// How many faces of a group to try before giving up on showing it.
-const COVER_ATTEMPTS: i64 = 5;
+const COVER_ATTEMPTS: usize = 5;
 const UPDATE_ATTEMPTS: usize = 3;
 
 pub struct Engine {
@@ -454,40 +454,48 @@ impl Engine {
 
     /// With `quick`, only the thumbnail is fetched, however blurry the face is in it.
     pub async fn group_face(&self, group_id: &str, quick: bool) -> Result<PathBuf> {
-        let faces = self
-            .store
-            .db()
-            .get_face_ids_for_cluster_ordered_by_score(group_id, COVER_ATTEMPTS)?;
-        self.first_face(faces, quick).await
+        let visible = self.library.visible_ids()?;
+        let faces = self.best_faces(group_id, COVER_ATTEMPTS, &visible)?;
+        self.first_face(&faces, quick).await
     }
 
     pub async fn person_face(&self, person_id: &str) -> Result<PathBuf> {
         let record =
             people::record(&self.library, person_id)?.context("this person no longer exists")?;
         let document: serde_json::Value = serde_json::from_str(&record.data)?;
+        let visible = self.library.visible_ids()?;
         let mut faces: Vec<String> = document["avatarFaceID"]
             .as_str()
+            .filter(|face_id| is_in(face_id, &visible))
             .map(str::to_owned)
             .into_iter()
             .collect();
         for cluster in &record.person.clusters {
-            faces.extend(
-                self.store
-                    .db()
-                    .get_face_ids_for_cluster_ordered_by_score(&cluster.id, 1)?,
-            );
+            faces.extend(self.best_faces(&cluster.id, 1, &visible)?);
         }
-        self.first_face(faces, false).await
+        self.first_face(&faces, false).await
     }
 
-    async fn first_face(&self, face_ids: Vec<String>, quick: bool) -> Result<PathBuf> {
+    /// The clearest faces of a group that the player may see.
+    fn best_faces(
+        &self,
+        group_id: &str,
+        count: usize,
+        visible: &HashSet<i64>,
+    ) -> Result<Vec<String>> {
+        const ALL: i64 = -1;
+        let mut faces = self
+            .store
+            .db()
+            .get_face_ids_for_cluster_ordered_by_score(group_id, ALL)?;
+        faces.retain(|face_id| is_in(face_id, visible));
+        faces.truncate(count);
+        Ok(faces)
+    }
+
+    async fn first_face(&self, face_ids: &[String], quick: bool) -> Result<PathBuf> {
         let mut last_error = None;
-        let visible = self.library.visible_ids()?;
-        let face_ids: Vec<String> = face_ids
-            .into_iter()
-            .filter(|face_id| file_id_of(face_id).is_some_and(|id| visible.contains(&id)))
-            .collect();
-        for face_id in &face_ids {
+        for face_id in face_ids {
             match self.face(face_id, quick).await {
                 Ok(path) => return Ok(path),
                 Err(error) => {
@@ -755,6 +763,10 @@ impl Engine {
 /// Face IDs start with the ID of their file.
 fn file_id_of(face_id: &str) -> Option<i64> {
     face_id.split_once('_')?.0.parse().ok()
+}
+
+fn is_in(face_id: &str, files: &HashSet<i64>) -> bool {
+    file_id_of(face_id).is_some_and(|id| files.contains(&id))
 }
 
 /// How many people the faces on the grid look like, as far as possible.

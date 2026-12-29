@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/connection.dart';
+import '../data/settings.dart';
 
 /// Turns the path of a picture into an image. Tests replace it.
 ImageProvider Function(String path) imageFrom = (path) => FileImage(File(path));
@@ -204,3 +205,15 @@ String formatBytes(num bytes) {
 
 String count(num number, String one, [String? many]) =>
     '$number ${number == 1 ? one : many ?? '${one}s'}';
+
+/// What logging out does, for the player to agree to.
+String logoutWarning(Settings settings) {
+  final lost = settings.unsaved.length;
+  return [
+    if (lost > 0)
+      '${count(lost, 'change')} from your games did not reach Ente yet and '
+          'will be lost.\n\n',
+    'Pictures and face data kept by this app are deleted from this device. '
+        'Nothing changes in your Ente account.',
+  ].join();
+}

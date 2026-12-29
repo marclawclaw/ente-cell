@@ -55,9 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!await confirm(
       context,
       title: 'Log out?',
-      text:
-          'Pictures and face data kept by this app are deleted from this '
-          'device. Nothing changes in your Ente account.',
+      text: logoutWarning(settings),
       yes: 'Log out',
     )) {
       return;
