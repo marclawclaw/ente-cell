@@ -50,6 +50,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_starting) return;
     setState(() => _starting = true);
     try {
+      // Every game fetches many pictures, too many to wait for the next sync.
+      await widget.backend
+          .prunePictures(widget.settings.cacheMegabytes * 1000 * 1000)
+          .catchError((_) {});
       final groups = await widget.backend.groups(
         minPhotos: widget.settings.minPhotos,
       );

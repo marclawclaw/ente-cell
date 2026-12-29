@@ -109,9 +109,16 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     state == AppLifecycleState.resumed ? _clock.start() : _clock.pause();
   }
 
-  /// Fetches the cells that come next, so that they show and open at once.
+  /// Fetches the cells that come next, so that they show and open at once. Those
+  /// that have left the grid no longer hold them up.
   void _prepareNext() {
-    for (final face in _game.upcoming(_readyAhead)) {
+    final cells = _game.cells.nonNulls;
+    final next = _game.upcoming(_readyAhead);
+    _preloader.keepOnly({
+      for (final cell in cells) ...cell.ids,
+      for (final face in next) face.id,
+    });
+    for (final face in [for (final cell in cells) cell.shown, ...next]) {
       _preloader.cell(face.id).ignore();
     }
   }

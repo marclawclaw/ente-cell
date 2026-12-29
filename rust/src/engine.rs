@@ -473,6 +473,10 @@ impl Engine {
             .library
             .source(file_id)?
             .context("the picture no longer exists")?;
+        // What is there already need not wait for downloads.
+        if let Some(path) = self.pictures.cached_thumbnail(source.id) {
+            return Ok(path);
+        }
         let _permit = self.downloads.acquire().await?;
         self.pictures.thumbnail(&self.session, &source).await
     }
@@ -482,6 +486,9 @@ impl Engine {
             .library
             .source(file_id)?
             .context("the picture no longer exists")?;
+        if let Some(path) = self.pictures.cached_photo(source.id, source.kind) {
+            return Ok(path);
+        }
         let _permit = self.downloads.acquire().await?;
         self.pictures.photo(&self.session, &source).await
     }

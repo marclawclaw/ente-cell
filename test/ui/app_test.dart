@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:people_game/app.dart';
 import 'package:people_game/data/backend.dart';
+import 'package:people_game/data/preloader.dart';
 import 'package:people_game/data/settings.dart';
 import 'package:people_game/game/clock.dart';
 import 'package:people_game/game/game.dart';
@@ -459,5 +460,71 @@ void main() {
     backend.faceGate!.complete();
     await tester.pumpAndSettle();
     expect(watch.isRunning, isFalse);
+  });
+
+  testWidgets('a missing preview does not hold back the picture', (
+    tester,
+  ) async {
+    backend.withoutThumbnail.add(1);
+    await openGame(tester);
+    expect(backend.fetched, contains('photo 0'));
+  });
+
+  testWidgets('the picture being looked at is fetched before the next', (
+    tester,
+  ) async {
+    final gate = backend.photoGate = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhotoScreen(backend: backend, groupIds: const ['g0']),
+      ),
+    );
+    await settle(tester);
+    expect(backend.fetched, {'photo 0'});
+    gate.complete();
+    await settle(tester);
+    expect(backend.fetched, {'photo 0', 'photo 1'});
+  });
+
+  testWidgets('pictures of a face that is gone are not fetched', (
+    tester,
+  ) async {
+    final gate = backend.photoGate = Completer<void>();
+    await openGame(tester);
+    await tester.tap(find.text('Start now'));
+    await settle(tester);
+    await drag(tester, cell(10), find.byKey(const ValueKey('Skip')));
+    gate.complete();
+    await settle(tester);
+    expect(backend.listed, containsAll(['g9', 'g11', 'g20']));
+    expect(backend.listed, isNot(contains('g10')));
+    await tester.tap(find.byTooltip('Undo'));
+    await settle(tester);
+    expect(backend.listed, contains('g10'));
+  });
+
+  test('without a connection the preloader gives up at once', () async {
+    final gate = backend.faceGate = Completer<void>();
+    final preloader = Preloader(backend, warm: (_) async {});
+    final cells = Future.wait([
+      for (var i = 0; i < 10; i++) preloader.cell('g$i'),
+    ]);
+    gate.completeError(offline);
+    await cells;
+    expect(backend.fetched, isNot(contains('g3')));
+    backend.faceGate = null;
+    await preloader.cell('g9');
+    expect(backend.fetched, containsAll(['g9', 'photo 0']));
+  });
+
+  testWidgets('a game starts with the picture cache within its limit', (
+    tester,
+  ) async {
+    await openApp(tester);
+    backend.calls.clear();
+    await tester.tap(find.text('2 min'));
+    await settle(tester);
+    expect(backend.calls, ['prune']);
+    expect(cell(0), findsOneWidget);
   });
 }

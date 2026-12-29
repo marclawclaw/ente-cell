@@ -76,6 +76,19 @@ impl PhotoCache {
         Ok(path)
     }
 
+    pub fn cached_thumbnail(&self, file_id: i64) -> Option<PathBuf> {
+        let path = self.path(THUMBNAILS, &file_id.to_string());
+        touch(&path).then_some(path)
+    }
+
+    pub fn cached_photo(&self, file_id: i64, kind: MediaKind) -> Option<PathBuf> {
+        if kind == MediaKind::Video {
+            return self.cached_thumbnail(file_id);
+        }
+        let path = self.path(PHOTOS, &file_id.to_string());
+        touch(&path).then_some(path)
+    }
+
     pub fn cached_face(&self, face_id: &str) -> Option<PathBuf> {
         let path = self.path(FACES, face_id);
         touch(&path).then_some(path)

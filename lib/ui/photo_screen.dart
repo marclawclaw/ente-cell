@@ -27,13 +27,22 @@ class _PhotoScreenState extends State<PhotoScreen> {
 
   Future<List<Photo>> _load() async {
     final photos = await widget.backend.groupPhotos(widget.groupIds);
-    _prepareAfter(photos, 0);
+    _prepareAfter(photos, 0).ignore();
     return photos;
   }
 
-  /// Fetches the next picture, so that a swipe shows it sooner.
-  void _prepareAfter(List<Photo> photos, int page) {
+  /// Fetches the next picture, so that a swipe shows it sooner. Waits for the one
+  /// being looked at, which would otherwise queue behind it.
+  Future<void> _prepareAfter(List<Photo> photos, int page) async {
     if (!mounted || page + 1 >= photos.length) return;
+    final shown = photos[page].fileId;
+    widget.backend.thumbnail(shown).ignore();
+    try {
+      await widget.backend.photo(shown);
+    } catch (_) {
+      // Reported where the picture is shown.
+    }
+    if (!mounted || page != _page) return;
     final next = photos[page + 1].fileId;
     widget.backend.thumbnail(next).ignore();
     widget.backend.photo(next).ignore();
@@ -103,7 +112,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
           _page = page;
           _zoomed = false;
         });
-        _prepareAfter(photos, page);
+        _prepareAfter(photos, page).ignore();
       },
       itemBuilder: (context, index) => _Picture(
         key: ValueKey(photos[index].fileId),

@@ -31,8 +31,17 @@ class FakeBackend implements Backend {
   /// Faces and pictures that were asked for.
   final Set<String> fetched = {};
 
+  /// Groups whose pictures were asked for.
+  final Set<String> listed = {};
+
   /// Holds back every face until it completes.
   Completer<void>? faceGate;
+
+  /// Holds back every full picture until it completes.
+  Completer<void>? photoGate;
+
+  /// Files whose preview cannot be fetched.
+  final Set<int> withoutThumbnail = {};
 
   /// Errors for the next calls of [apply], in order; null means success.
   final List<Object?> applyErrors = [];
@@ -97,15 +106,23 @@ class FakeBackend implements Backend {
   @override
   Future<String> personFace(String personId) => SynchronousFuture(personId);
   @override
-  Future<String> thumbnail(int fileId) => SynchronousFuture('photo $fileId');
+  Future<String> thumbnail(int fileId) => withoutThumbnail.contains(fileId)
+      ? Future.error(const AppError(kind: ErrorKind.other, message: ''))
+      : SynchronousFuture('photo $fileId');
   @override
   Future<String> photo(int fileId) {
     fetched.add('photo $fileId');
-    return SynchronousFuture('photo $fileId');
+    return photoGate?.future.then((_) => 'photo $fileId') ??
+        SynchronousFuture('photo $fileId');
   }
 
   @override
-  Future<List<Photo>> groupPhotos(List<String> groupIds) async => [
+  Future<List<Photo>> groupPhotos(List<String> groupIds) async {
+    listed.addAll(groupIds);
+    return _photos(groupIds);
+  }
+
+  List<Photo> _photos(List<String> groupIds) => [
     for (var i = 0; i < 3; i++)
       Photo(
         fileId: i,
