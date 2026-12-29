@@ -22,6 +22,7 @@ class ReviewScreen extends StatefulWidget {
     required this.review,
     required this.played,
     this.onSaved,
+    this.sortedAll = false,
   });
 
   final Backend backend;
@@ -29,6 +30,9 @@ class ReviewScreen extends StatefulWidget {
   final Review review;
   final Duration played;
   final VoidCallback? onSaved;
+
+  /// Whether the game ended because it had no faces left.
+  final bool sortedAll;
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -284,6 +288,7 @@ class _ReviewScreenState extends State<ReviewScreen>
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       children: [
+        if (widget.sortedAll) _allSorted(),
         if (kept.isNotEmpty) ...[
           _heading('Who are they?'),
           for (final item in kept) _item(item),
@@ -293,6 +298,19 @@ class _ReviewScreenState extends State<ReviewScreen>
           for (final item in parked) _item(item),
         ],
       ],
+    );
+  }
+
+  Widget _allSorted() {
+    final least = widget.settings.minPhotos;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+      child: Text(
+        least == 1
+            ? 'That was every face without a name.'
+            : 'That was every face seen in $least or more pictures. The home '
+                  'screen says how many others there are.',
+      ),
     );
   }
 

@@ -81,6 +81,9 @@ class Game {
   List<Cell> get skipped => List.unmodifiable(_skipped);
 
   int get remaining => _deck.length;
+
+  /// Those on the grid and those still to come.
+  int get left => _deck.length + _cells.nonNulls.length;
   int get merges => _moves.where((move) => move.kind == MoveKind.merge).length;
   bool get canUndo => _moves.isNotEmpty;
 

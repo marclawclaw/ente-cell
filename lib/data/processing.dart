@@ -20,6 +20,9 @@ class Processing extends ChangeNotifier {
 
   Activity activity = Activity.none;
   EngineStatus? status;
+
+  /// Every group without a name, also those that are left out of games.
+  List<FaceGroup> unsorted = const [];
   String? error;
   bool needsConsent = false;
 
@@ -35,7 +38,9 @@ class Processing extends ChangeNotifier {
 
   Future<void> refreshStatus() async {
     try {
+      final groups = await backend.groups(minPhotos: 1);
       status = await backend.status();
+      unsorted = groups;
     } catch (failure) {
       error = describeError(failure);
     }

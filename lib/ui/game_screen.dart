@@ -153,6 +153,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           review: Review(_game),
           played: _clock.played,
           onSaved: widget.onSaved,
+          sortedAll: _game.isExhausted,
         ),
       ),
     );
@@ -205,6 +206,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               ),
               LinearProgressIndicator(value: _ready ? 1 : _loaded / total),
               Text('$_loaded of $total faces'),
+              if (_game.remaining > 0)
+                Text('${_game.remaining} more come up during the game'),
               // Grey until everything is there, then green.
               FilledButton(
                 style: FilledButton.styleFrom(
@@ -252,6 +255,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 actions: [
+                  Text(
+                    '${_game.left} left',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(width: 8),
                   IconButton(
                     tooltip: 'Undo',
                     onPressed: _game.canUndo ? () => _move(_game.undo) : null,

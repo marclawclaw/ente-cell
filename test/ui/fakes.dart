@@ -28,6 +28,9 @@ class FakeBackend implements Backend {
   final List<String> calls = [];
   bool consented = true;
 
+  /// More faces, each seen in one picture only.
+  int singles = 0;
+
   /// A group whose most likely person is Chen, not Alice.
   String? likeChen;
 
@@ -103,7 +106,18 @@ class FakeBackend implements Backend {
     modelBytes: BigInt.zero,
   );
   @override
-  Future<List<FaceGroup>> groups({required int minPhotos}) async => _groups;
+  Future<List<FaceGroup>> groups({required int minPhotos}) async {
+    final sorted = {for (final change in applied) ...change.groupIds};
+    return [
+      for (final group in _groups)
+        if (!sorted.contains(group.id) && group.photos.toInt() >= minPhotos)
+          group,
+      for (var i = 0; i < singles; i++)
+        if (!sorted.contains('single $i') && minPhotos == 1)
+          FaceGroup(id: 'single $i', faces: BigInt.one, photos: BigInt.one),
+    ];
+  }
+
   @override
   Future<List<PersonInfo>> people({List<String> like = const []}) async {
     final people = [

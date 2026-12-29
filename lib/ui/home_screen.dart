@@ -77,16 +77,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       if (groups.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.settings.minPhotos > 1
-                  ? 'No faces left to sort. Settings can include faces seen in '
-                        'fewer pictures.'
-                  : 'No faces left to sort.',
-            ),
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('No faces left to sort.')));
         return;
       }
       await Navigator.push(
@@ -209,10 +202,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     final status = _processing.status;
     final canPlay = !_processing.isBusy && !_starting && status != null;
+    final least = widget.settings.minPhotos;
+    final all = _processing.unsorted;
+    // The same choice as the engine makes for a game.
+    final dealt = all.where((group) => group.photos.toInt() >= least).length;
+    final leftOut = all.length - dealt;
     return _Panel(
       title: status == null
           ? 'Getting ready'
-          : '${count(status.unsortedGroups, 'face')} to sort',
+          : '${count(dealt, 'face')} to sort',
       children: [
         Row(
           spacing: 8,
@@ -227,12 +225,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 20),
                   ),
-                  onPressed: canPlay ? () => _play(length) : null,
+                  onPressed: canPlay && dealt > 0 ? () => _play(length) : null,
                   child: Text(label),
                 ),
               ),
           ],
         ),
+        if (status != null && leftOut > 0) ...[
+          Text(
+            '${count(leftOut, 'more face is', 'more faces are')} left out, '
+            'seen in ${least == 2 ? 'only one picture' : 'fewer than $least '
+                      'pictures'}${leftOut == 1 ? '' : ' each'}.',
+          ),
+          OutlinedButton(
+            onPressed: canPlay ? () => widget.settings.minPhotos = 1 : null,
+            child: Text('Include ${leftOut == 1 ? 'it' : 'them'}'),
+          ),
+        ],
       ],
     );
   }
