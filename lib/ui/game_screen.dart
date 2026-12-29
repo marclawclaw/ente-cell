@@ -152,6 +152,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           settings: widget.settings,
           review: Review(_game),
           played: _clock.played,
+          length: widget.length,
           onSaved: widget.onSaved,
           sortedAll: _game.isExhausted,
         ),

@@ -7,6 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:people_game/app.dart';
+import 'package:people_game/game/clock.dart';
+import 'package:people_game/game/leaderboard.dart';
+import 'package:people_game/game/score.dart';
+import 'package:people_game/ui/leaderboard_screen.dart';
+import 'package:people_game/ui/score_screen.dart';
 
 import 'fakes.dart';
 
@@ -99,5 +104,67 @@ void main() {
     await tester.tap(find.text('Alice'));
     await tester.pumpAndSettle();
     await shoot('review');
+
+    // As it looks after some games.
+    var day = 1;
+    Score run(List<(String, String, int)> people, int ignored, int wrong) {
+      final faces = people.fold(0, (sum, person) => sum + person.$3);
+      return Score(
+        played: const Duration(minutes: 5),
+        facesSorted: faces,
+        photosSorted: faces * 2,
+        peopleSorted: people.length,
+        newPeople: 1,
+        facesIgnored: ignored,
+        merges: faces ~/ 2,
+        skipped: 4,
+        corrections: wrong,
+        decisions: 40,
+        length: GameLength.fiveMinutes,
+        at: DateTime(2026, 12, day++),
+        people: [
+          for (final (id, name, faces) in people)
+            ScoredPerson(id: id, name: name, faces: faces, photos: faces * 2),
+        ],
+      );
+    }
+
+    settings
+      ..addScore(run([('p2', 'Bruno', 9), ('p1', 'Alice', 6)], 8, 3))
+      ..addScore(run([('p1', 'Alice', 11), ('p3', 'Chen', 10)], 5, 2))
+      ..addScore(run([('p3', 'Chen', 7)], 12, 0))
+      ..addScore(run([('p1', 'Alice', 8), ('p2', 'Bruno', 4)], 3, 1));
+    final backend = FakeBackend();
+    final before = Leaderboard.of(settings.scores, GameLength.fiveMinutes);
+    final best = run(
+      [('p1', 'Alice', 16), ('p2', 'Bruno', 9), ('p3', 'Chen', 5)],
+      9,
+      1,
+    );
+    settings.addScore(best);
+    Future<void> open(Widget home) => tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1DB954)),
+        ),
+        home: home,
+      ),
+    );
+    await open(
+      ScoreScreen(
+        backend: backend,
+        settings: settings,
+        score: best,
+        before: before,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1400));
+    await shoot('score');
+    await open(LeaderboardScreen(backend: backend, scores: settings.scores));
+    await tester.pumpAndSettle();
+    await shoot('leaderboard');
   });
 }

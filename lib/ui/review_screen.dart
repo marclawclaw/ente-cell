@@ -6,6 +6,8 @@ import '../data/device.dart';
 import '../data/preloader.dart';
 import '../data/settings.dart';
 import '../data/unsaved.dart';
+import '../game/clock.dart';
+import '../game/leaderboard.dart';
 import '../game/review.dart';
 import '../game/score.dart';
 import 'common.dart';
@@ -22,6 +24,7 @@ class ReviewScreen extends StatefulWidget {
     required this.settings,
     required this.review,
     required this.played,
+    required this.length,
     this.onSaved,
     this.sortedAll = false,
   });
@@ -30,6 +33,7 @@ class ReviewScreen extends StatefulWidget {
   final Settings settings;
   final Review review;
   final Duration played;
+  final GameLength length;
   final VoidCallback? onSaved;
 
   /// Whether the game ended because it had no faces left.
@@ -174,14 +178,24 @@ class _ReviewScreenState extends State<ReviewScreen>
   void _showScore() {
     // Either all is saved, or the player chose to leave the rest.
     widget.settings.unsaved = const [];
-    final score = Score.of(review, _saved, widget.played);
+    final score = Score.of(
+      review,
+      _saved,
+      widget.played,
+      length: widget.length,
+      at: DateTime.now(),
+    );
+    final before = Leaderboard.of(widget.settings.scores, widget.length);
     widget.settings.addScore(score);
     if (_saved.isNotEmpty || _alreadySorted > 0) widget.onSaved?.call();
     Navigator.pushReplacement(
       context,
       MaterialPageRoute<void>(
         builder: (_) => ScoreScreen(
+          backend: widget.backend,
+          settings: widget.settings,
           score: score,
+          before: before,
           alreadySorted: _alreadySorted,
           notSaved: _pending?.length ?? 0,
         ),

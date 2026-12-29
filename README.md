@@ -7,6 +7,7 @@ Sort the faces in your [Ente Photos](https://ente.com) library against the clock
 | | | | |
 |---|---|---|---|
 | ![Home](docs/home.png) | ![Game](docs/game.png) | ![Picture](docs/picture.png) | ![Review](docs/review.png) |
+| ![Score](docs/score.png) | ![Top runs](docs/leaderboard.png) | | |
 
 (The faces above are drawn, not real people.)
 
@@ -32,6 +33,10 @@ This is an independent app. It is not made, endorsed or supported by Ente.
    person you already have (the most likely ones come first), take out a wrong
    merge, ignore, or skip.
 5. Save. **Only now does anything change in Ente.** Then you get your score.
+
+A face you name is worth 100 points, a new person 50 more, and a face you ignore
+25, all times your accuracy. **Top runs** ranks your games, with a tab for each
+length, and shows who was in them. It stays on this device.
 
 Accuracy is the share of your merges and cells that you did not have to correct
 in the review. Naming a face is not a correction.

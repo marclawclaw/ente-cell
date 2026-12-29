@@ -12,11 +12,15 @@ import 'package:people_game/data/settings.dart';
 import 'package:people_game/data/unsaved.dart';
 import 'package:people_game/game/clock.dart';
 import 'package:people_game/game/game.dart';
+import 'package:people_game/game/leaderboard.dart';
+import 'package:people_game/game/score.dart';
 import 'package:people_game/src/rust/account.dart';
 import 'package:people_game/src/rust/api/login.dart';
 import 'package:people_game/ui/common.dart';
 import 'package:people_game/ui/game_screen.dart';
 import 'package:people_game/ui/photo_screen.dart';
+import 'package:people_game/ui/score_screen.dart';
+import 'package:people_game/ui/scoring.dart';
 
 import 'fakes.dart';
 
@@ -302,9 +306,20 @@ void main() {
         (const Target.ignore(), 'g2'),
       ],
     );
-    expect(find.text('faces sorted'), findsOneWidget);
-    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('375'), findsOneWidget);
+    expect(find.text('First run on the board!'), findsOneWidget);
+    expect(find.text('Dora'), findsOneWidget);
     expect(settings.scores.single.facesSorted, 3);
+    expect(settings.scores.single.length, GameLength.twoMinutes);
+
+    await tester.tap(find.text('Top runs'));
+    await tester.pumpAndSettle();
+    expect(find.text('375'), findsOneWidget);
+    expect(find.textContaining('Top run, '), findsOneWidget);
+    expect(find.text('Your regulars'), findsOneWidget);
+    await tester.tap(find.text('5 min'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No 5 min run yet'), findsOneWidget);
   });
 
   testWidgets('the sides of the screen work like the bins', (tester) async {
@@ -459,7 +474,7 @@ void main() {
   testWidgets('saving goes on when the player comes back', (tester) async {
     await saveHalf(tester);
     await leaveAndComeBack(tester);
-    expect(find.text('faces sorted'), findsOneWidget);
+    expect(find.text('points'), findsOneWidget);
     expect(backend.applied, hasLength(2));
     expect(settings.unsaved, isEmpty);
   });
@@ -1010,5 +1025,48 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pump();
     expect(find.text('Only a preview could be loaded.'), findsNothing);
+  });
+
+  Score scored(int faces) => Score(
+    played: const Duration(minutes: 2),
+    facesSorted: faces,
+    photosSorted: faces,
+    peopleSorted: 1,
+    newPeople: 0,
+    facesIgnored: 0,
+    merges: 0,
+    skipped: 0,
+    corrections: 0,
+    decisions: faces,
+    length: GameLength.twoMinutes,
+  );
+
+  test('the best runs are kept, however old', () {
+    settings.addScore(scored(99));
+    for (var i = 0; i < 80; i++) {
+      settings.addScore(scored(1));
+    }
+    expect(settings.scores.last.facesSorted, 99);
+    // The newest ones, the best, and its nine runners-up.
+    expect(settings.scores, hasLength(60));
+  });
+
+  testWidgets('the score says how far the best run is', (tester) async {
+    settings.addScore(scored(30));
+    phone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ScoreScreen(
+          backend: backend,
+          settings: settings,
+          score: scored(12),
+          before: Leaderboard.of(settings.scores, GameLength.twoMinutes),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Number 2 of 2'), findsOneWidget);
+    expect(find.text('1,800 short of your best.'), findsOneWidget);
+    expect(find.byType(Confetti), findsNothing);
   });
 }

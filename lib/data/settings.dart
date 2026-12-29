@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../game/clock.dart';
+import '../game/leaderboard.dart';
 import '../game/score.dart';
 import 'unsaved.dart';
 
@@ -80,11 +82,17 @@ class Settings extends ChangeNotifier {
   ];
 
   void addScore(Score score) {
-    final scores = [
-      jsonEncode(score.toJson()),
-      ...?_preferences.getStringList('scores'),
-    ];
-    _preferences.setStringList('scores', scores.take(_keptScores).toList());
+    final all = [score, ...scores];
+    // The best ones stay, however old.
+    final best = {
+      for (final length in GameLength.values)
+        ...Leaderboard.of(all, length).runs.take(Leaderboard.places),
+    };
+    _preferences.setStringList('scores', [
+      for (final (index, score) in all.indexed)
+        if (index < _keptScores || best.contains(score))
+          jsonEncode(score.toJson()),
+    ]);
     notifyListeners();
   }
 

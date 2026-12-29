@@ -1,4 +1,47 @@
+import 'clock.dart';
 import 'review.dart';
+
+/// Somebody who was given faces in a game.
+class ScoredPerson {
+  const ScoredPerson({
+    required this.name,
+    required this.faces,
+    required this.photos,
+    this.id,
+  });
+
+  factory ScoredPerson.fromJson(Map<String, dynamic> json) => ScoredPerson(
+    id: json['id'] as String?,
+    name: json['name'] as String,
+    faces: json['faces'] as int,
+    photos: json['photos'] as int,
+  );
+
+  /// None for somebody who was new in this game.
+  final String? id;
+  final String name;
+  final int faces;
+  final int photos;
+
+  ScoredPerson operator +(ScoredPerson other) => ScoredPerson(
+    id: id ?? other.id,
+    name: name,
+    faces: faces + other.faces,
+    photos: photos + other.photos,
+  );
+
+  static int mostFacesFirst(ScoredPerson a, ScoredPerson b) {
+    final byFaces = b.faces.compareTo(a.faces);
+    return byFaces != 0 ? byFaces : a.name.compareTo(b.name);
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': ?id,
+    'name': name,
+    'faces': faces,
+    'photos': photos,
+  };
+}
 
 /// The result of a game, worked out from what was really saved.
 class Score {
@@ -13,13 +56,19 @@ class Score {
     required this.skipped,
     required this.corrections,
     required this.decisions,
+    this.length = GameLength.unlimited,
+    this.at,
+    this.people = const [],
   });
 
   factory Score.of(
     Review review,
     Iterable<PlannedChange> saved,
-    Duration played,
-  ) {
+    Duration played, {
+    GameLength length = GameLength.unlimited,
+    DateTime? at,
+  }) {
+    final persons = <ScoredPerson>[];
     var facesSorted = 0, photos = 0, people = 0, newPeople = 0, ignored = 0;
     for (final change in saved) {
       if (change.decision is IgnoreCell) {
@@ -29,9 +78,23 @@ class Score {
       people++;
       if (change.decision is AssignNew) newPeople++;
       facesSorted += change.groupIds.length;
-      for (final item in change.items) {
-        photos += item.faces.fold(0, (sum, face) => sum + face.photos);
-      }
+      final theirs = change.items
+          .expand((item) => item.faces)
+          .fold(0, (sum, face) => sum + face.photos);
+      photos += theirs;
+      final (id, name) = switch (change.decision) {
+        AssignExisting(:final id, :final name) => (id, name),
+        AssignNew(:final name) => (null, name.trim()),
+        _ => (null, ''),
+      };
+      persons.add(
+        ScoredPerson(
+          id: id,
+          name: name,
+          faces: change.groupIds.length,
+          photos: theirs,
+        ),
+      );
     }
     return Score(
       played: played,
@@ -44,9 +107,13 @@ class Score {
       skipped: review.skippedInGame,
       corrections: review.corrections,
       decisions: review.merges + review.items.length,
+      length: length,
+      at: at,
+      people: persons..sort(ScoredPerson.mostFacesFirst),
     );
   }
 
+  /// Scores of earlier versions of the app lack the last three.
   factory Score.fromJson(Map<String, dynamic> json) => Score(
     played: Duration(milliseconds: json['played'] as int),
     facesSorted: json['facesSorted'] as int,
@@ -58,7 +125,42 @@ class Score {
     skipped: json['skipped'] as int,
     corrections: json['corrections'] as int,
     decisions: json['decisions'] as int,
+    length:
+        GameLength.values.asNameMap()[json['length']] ??
+        _lengthOf(Duration(milliseconds: json['played'] as int)),
+    at: switch (json['at']) {
+      final int at => DateTime.fromMillisecondsSinceEpoch(at),
+      _ => null,
+    },
+    people: [
+      for (final person in json['people'] as List<dynamic>? ?? const [])
+        ScoredPerson.fromJson(person as Map<String, dynamic>),
+    ],
   );
+
+  /// A game that ran out of time was played for exactly its length.
+  static GameLength _lengthOf(Duration played) => GameLength.values.firstWhere(
+    (length) => length.limit == played,
+    orElse: () => GameLength.unlimited,
+  );
+
+  static const pointsPerFace = 100, pointsPerNew = 50, pointsPerIgnored = 25;
+
+  final GameLength length;
+
+  /// When the game was saved.
+  final DateTime? at;
+
+  /// Those with the most faces first.
+  final List<ScoredPerson> people;
+
+  /// What the game is worth on the leaderboard. Mistakes cost their share.
+  int get points =>
+      ((facesSorted * pointsPerFace +
+                  newPeople * pointsPerNew +
+                  facesIgnored * pointsPerIgnored) *
+              accuracy)
+          .round();
 
   final Duration played;
 
@@ -94,5 +196,8 @@ class Score {
     'skipped': skipped,
     'corrections': corrections,
     'decisions': decisions,
+    'length': length.name,
+    'at': ?at?.millisecondsSinceEpoch,
+    'people': [for (final person in people) person.toJson()],
   };
 }

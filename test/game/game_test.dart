@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:people_game/game/clock.dart';
 import 'package:people_game/game/game.dart';
 import 'package:people_game/game/review.dart';
+import 'package:people_game/game/leaderboard.dart';
 import 'package:people_game/game/score.dart';
 
 Game game(int faces, {int cells = 4}) => Game(
@@ -156,6 +157,14 @@ void main() {
       final failed = Score.of(review, plan.skip(1), Duration.zero);
       expect(failed.facesSorted, 2);
       expect(Score.fromJson(score.toJson()).toJson(), score.toJson());
+      expect(
+        [
+          for (final person in score.people)
+            (person.id, person.name, person.faces),
+        ],
+        [('p', 'Bob', 2), (null, 'Ann', 1)],
+      );
+      expect(score.points, 3 * 100 + 50 + 25);
     });
 
     test('accuracy drops with corrections and never leaves 0 to 1', () {
@@ -165,6 +174,71 @@ void main() {
       expect(Score.of(review, [], Duration.zero).accuracy, 0.75);
       final empty = Review(game(0));
       expect(Score.of(empty, [], Duration.zero).accuracy, 1);
+    });
+  });
+
+  group('leaderboard', () {
+    Score run(
+      int faces, {
+      GameLength length = GameLength.twoMinutes,
+      List<ScoredPerson> people = const [],
+      int corrections = 0,
+    }) => Score(
+      played: const Duration(minutes: 1),
+      facesSorted: faces,
+      photosSorted: 0,
+      peopleSorted: 0,
+      newPeople: 0,
+      facesIgnored: 0,
+      merges: 0,
+      skipped: 0,
+      corrections: corrections,
+      decisions: 10,
+      length: length,
+      people: people,
+    );
+
+    test('ranks runs of one length, the earlier one first on a tie', () {
+      final early = run(5), late = run(5);
+      final board = Leaderboard.of([
+        run(9, corrections: 5),
+        run(0),
+        late,
+        run(7),
+        run(50, length: GameLength.unlimited),
+        early,
+      ], GameLength.twoMinutes);
+      expect(board.runs.map((run) => run.points), [700, 500, 500, 450]);
+      expect(board.runs[1], same(early));
+      expect(board.rankOf(run(8)), 1);
+      expect(board.rankOf(run(7)), 2);
+      expect(board.rankOf(run(1)), 5);
+    });
+
+    test('adds up who was sorted, new or not', () {
+      const ann = ScoredPerson(name: 'Ann', faces: 2, photos: 3);
+      const known = ScoredPerson(id: 'p', name: 'ann', faces: 4, photos: 5);
+      const bob = ScoredPerson(id: 'b', name: 'Bob', faces: 5, photos: 5);
+      final people = Leaderboard.of([
+        run(1, people: [known]),
+        run(1, people: [bob, ann]),
+      ], GameLength.twoMinutes).people;
+      expect(
+        [for (final person in people) (person.id, person.faces, person.photos)],
+        [('p', 6, 8), ('b', 5, 5)],
+      );
+    });
+
+    test('takes scores of earlier versions', () {
+      Map<String, dynamic> old(int seconds) => run(3).toJson()
+        ..remove('length')
+        ..remove('at')
+        ..remove('people')
+        ..['played'] = seconds * 1000;
+      expect(Score.fromJson(old(120)).length, GameLength.twoMinutes);
+      expect(Score.fromJson(old(300)).length, GameLength.fiveMinutes);
+      expect(Score.fromJson(old(77)).length, GameLength.unlimited);
+      expect(Score.fromJson(old(77)).people, isEmpty);
     });
   });
 

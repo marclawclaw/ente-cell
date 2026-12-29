@@ -5,9 +5,12 @@ import '../data/processing.dart';
 import '../data/settings.dart';
 import '../game/clock.dart';
 import '../game/game.dart';
+import '../game/leaderboard.dart';
 import '../game/score.dart';
 import 'common.dart';
 import 'game_screen.dart';
+import 'leaderboard_screen.dart';
+import 'scoring.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -157,6 +160,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           if (widget.settings.scores.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _bestRuns(),
             const SizedBox(height: 24),
             Text('Past games', style: Theme.of(context).textTheme.titleMedium),
             for (final score in widget.settings.scores.take(5)) _past(score),
@@ -217,18 +222,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Row(
           spacing: 8,
           children: [
-            for (final (length, label) in const [
-              (GameLength.twoMinutes, '2 min'),
-              (GameLength.fiveMinutes, '5 min'),
-              (GameLength.unlimited, 'No limit'),
-            ])
+            for (final length in GameLength.values)
               Expanded(
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 20),
                   ),
                   onPressed: canPlay && dealt > 0 ? () => _play(length) : null,
-                  child: Text(label),
+                  child: Text(length.label),
                 ),
               ),
           ],
@@ -290,14 +291,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  Widget _bestRuns() {
+    final text = Theme.of(context).textTheme;
+    final scores = widget.settings.scores;
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                LeaderboardScreen(backend: widget.backend, scores: scores),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  const Icon(Icons.emoji_events, color: gold),
+                  Expanded(child: Text('Top runs', style: text.titleLarge)),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+              Row(
+                children: [
+                  for (final length in GameLength.values)
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text(switch (Leaderboard.of(scores, length).best) {
+                            final best? => formatPoints(best.points),
+                            null => '–',
+                          }, style: text.titleLarge),
+                          Text(length.label, style: text.bodySmall),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _past(Score score) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(
       '${count(score.facesSorted, 'face')}, '
       '${count(score.peopleSorted, 'person', 'people')}',
     ),
-    subtitle: Text('${formatClock(score.played)} played'),
-    trailing: Text('${(score.accuracy * 100).round()}%'),
+    subtitle: Text(
+      '${formatClock(score.played)} played, '
+      '${(score.accuracy * 100).round()}% accurate',
+    ),
+    trailing: Text(
+      formatPoints(score.points),
+      style: Theme.of(context).textTheme.titleMedium,
+    ),
   );
 }
 

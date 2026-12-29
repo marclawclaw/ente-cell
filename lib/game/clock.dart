@@ -1,12 +1,13 @@
 /// How long a game lasts.
 enum GameLength {
-  twoMinutes(Duration(minutes: 2)),
-  fiveMinutes(Duration(minutes: 5)),
-  unlimited(null);
+  twoMinutes(Duration(minutes: 2), '2 min'),
+  fiveMinutes(Duration(minutes: 5), '5 min'),
+  unlimited(null, 'No limit');
 
-  const GameLength(this.limit);
+  const GameLength(this.limit, this.label);
 
   final Duration? limit;
+  final String label;
 }
 
 /// Counts playing time. Leaving the app pauses it.
