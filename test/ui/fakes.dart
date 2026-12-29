@@ -50,6 +50,9 @@ class FakeBackend implements Backend {
   /// Holds back every face until it completes.
   Completer<void>? faceGate;
 
+  /// Errors for the next calls of [groupFace], in order.
+  final List<AppError> faceErrors = [];
+
   /// Holds back every full picture until it completes.
   Completer<void>? photoGate;
 
@@ -60,6 +63,9 @@ class FakeBackend implements Backend {
 
   /// Errors for the next calls of [sync], in order.
   final List<AppError> syncErrors = [];
+
+  /// Holds back [index] until it completes.
+  Completer<void>? indexGate;
 
   /// Errors for the next calls of [apply], in order; null means success.
   final List<Object?> applyErrors = [];
@@ -92,6 +98,12 @@ class FakeBackend implements Backend {
   Stream<IndexEvent> index() async* {
     calls.add('index');
     yield const IndexEvent.files(done: 1, total: 3);
+    try {
+      await indexGate?.future;
+    } on AppError catch (error) {
+      yield IndexEvent.failed(error: error);
+      return;
+    }
     yield const IndexEvent.done(processed: 3);
   }
 
@@ -148,6 +160,7 @@ class FakeBackend implements Backend {
   @override
   Future<String> groupFace(String groupId) {
     fetched.add(groupId);
+    if (faceErrors.isNotEmpty) return Future.error(faceErrors.removeAt(0));
     return faceGate?.future.then((_) => groupId) ?? SynchronousFuture(groupId);
   }
 

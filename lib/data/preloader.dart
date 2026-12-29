@@ -44,28 +44,29 @@ class Preloader {
   final Map<String, Future<void>> _cells = {};
   final Map<String, Future<bool>> _sharp = {};
 
+  /// Groups whose face was tried and could not be fetched.
+  final Set<String> _failed = {};
+
   /// Completes once the cell of this group is ready, or cannot be. Faces go
   /// before pictures.
-  Future<void> cell(String groupId) => _cells.putIfAbsent(
-    groupId,
-    () => Future.wait([
+  Future<void> cell(String groupId) => _cells.putIfAbsent(groupId, () {
+    _failed.remove(groupId);
+    return Future.wait([
       _queue(
         _quick,
         groupId,
         () async => warm(await backend.quickGroupFace(groupId)),
       ),
-      _sharp[groupId] = _queue(
-        _faces,
-        groupId,
-        () async => warm(await backend.groupFace(groupId)),
-      ),
+      _sharp[groupId] = _queue(_faces, groupId, () => _loadFace(groupId)),
       _queue(_pictures, groupId, () => _loadPictures(groupId)),
-    ]),
-  );
+    ]);
+  });
 
   /// The face of a cell on the grid, in its turn. A face that has left the grid
   /// gives up its place: its original can be big, and others would wait for it.
   Future<String> face(String groupId) async {
+    // What failed ahead of time may work now that the face is shown.
+    if (_failed.contains(groupId)) _cells.remove(groupId);
     cell(groupId).ignore();
     if (await _sharp[groupId]!) return backend.groupFace(groupId);
     _cells.remove(groupId); // To start again when asked again.
@@ -108,6 +109,15 @@ class Preloader {
         _cells.remove(job.groupId);
         job.done.complete(false);
       }
+    }
+  }
+
+  Future<void> _loadFace(String groupId) async {
+    try {
+      await warm(await backend.groupFace(groupId));
+    } catch (_) {
+      _failed.add(groupId);
+      rethrow;
     }
   }
 

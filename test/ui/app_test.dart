@@ -841,6 +841,13 @@ void main() {
     expect(await preloader.face('g3'), 'g3');
   });
 
+  test('a face that could not be prepared is fetched when shown', () async {
+    backend.faceErrors.add(const AppError(kind: ErrorKind.other, message: ''));
+    final preloader = Preloader(backend, warm: (_) async {});
+    await preloader.cell('g1');
+    expect(await preloader.face('g1'), 'g1');
+  });
+
   testWidgets('a face that failed in the background is fetched on return', (
     tester,
   ) async {
@@ -960,6 +967,28 @@ void main() {
     expect(processing.isBusy, isFalse);
     expect((processing.error, processing.syncFailed), (null, false));
     expect(backend.calls.where((call) => call == 'sync'), hasLength(3));
+  });
+
+  testWidgets('a stopped search for faces does not go on after a return', (
+    tester,
+  ) async {
+    final gate = backend.indexGate = Completer<void>();
+    final processing = Processing(backend, settings);
+    final done = processing.index();
+    await tester.pump();
+    processing.cancelIndexing();
+    go(tester, leave);
+    gate.completeError(offline);
+    await tester.pump();
+    go(tester, comeBack);
+    await done;
+    expect((processing.isBusy, processing.error), (false, null));
+    expect(backend.calls.where((call) => call == 'index'), hasLength(1));
+
+    // The next one is not stopped.
+    backend.indexGate = null;
+    await processing.index();
+    expect(backend.calls.where((call) => call == 'index'), hasLength(2));
   });
 
   testWidgets('a picture that could not be loaded is tried again', (

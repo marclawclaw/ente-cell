@@ -27,6 +27,9 @@ class Processing extends ChangeNotifier {
   String? error;
   bool needsConsent = false;
 
+  /// Whether the user has asked the current search for faces to stop.
+  bool _stopping = false;
+
   /// Whether the last sync did not get to the end, so that what is here may be
   /// only a part.
   bool syncFailed = false;
@@ -126,6 +129,9 @@ class Processing extends ChangeNotifier {
   }
 
   Future<void> index() => _run(Activity.indexing, () async {
+    // This is done again if the network was cut off while the user was away, but
+    // that must not undo a stop.
+    if (_stopping) return;
     Device.keepScreenOn(true);
     try {
       await for (final event in backend.index()) {
@@ -150,6 +156,7 @@ class Processing extends ChangeNotifier {
   });
 
   void cancelIndexing() {
+    _stopping = true;
     backend.cancelIndexing();
     detail = 'Stopping after this picture';
     notifyListeners();
@@ -165,6 +172,7 @@ class Processing extends ChangeNotifier {
   Future<void> _run(Activity what, Future<void> Function() work) async {
     if (isBusy) return;
     activity = what;
+    _stopping = false;
     error = null;
     detail = '';
     progress = null;

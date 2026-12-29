@@ -81,7 +81,8 @@ pub fn is_offline(error: &anyhow::Error) -> bool {
 fn is_cut_off(error: &DownloadError) -> bool {
     match error {
         DownloadError::Target { source, .. } => is_cut_off(source),
-        DownloadError::Fallback { single, ranged } => is_cut_off(single) || is_cut_off(ranged),
+        // The single download came last, and is what failed in the end.
+        DownloadError::Fallback { single, .. } => is_cut_off(single),
         DownloadError::Network(_) => true,
         _ => false,
     }
@@ -180,6 +181,19 @@ mod tests {
         assert_eq!(
             kind(model(DownloadError::StorageFull).into()),
             ErrorKind::Other
+        );
+        // What ended the download counts, not what made it start over.
+        let fallback = |single| DownloadError::Fallback {
+            single: Box::new(single),
+            ranged: Box::new(DownloadError::Network("gone".into())),
+        };
+        assert_eq!(
+            kind(model(fallback(DownloadError::StorageFull)).into()),
+            ErrorKind::Other
+        );
+        assert_eq!(
+            kind(model(fallback(DownloadError::Network("gone".into()))).into()),
+            ErrorKind::Offline
         );
         assert_eq!(kind(anyhow::anyhow!("else")), ErrorKind::Other);
     }

@@ -471,17 +471,22 @@ impl Engine {
     async fn first_face(&self, face_ids: Vec<String>, quick: bool) -> Result<PathBuf> {
         let mut last_error = None;
         let visible = self.library.visible_ids()?;
-        for face_id in face_ids {
-            if !file_id_of(&face_id).is_some_and(|id| visible.contains(&id)) {
-                continue;
-            }
-            match self.face(&face_id, quick).await {
+        let face_ids: Vec<String> = face_ids
+            .into_iter()
+            .filter(|face_id| file_id_of(face_id).is_some_and(|id| visible.contains(&id)))
+            .collect();
+        for face_id in &face_ids {
+            match self.face(face_id, quick).await {
                 Ok(path) => return Ok(path),
                 Err(error) => {
                     log::warn!("face {face_id} cannot be shown: {error:#}");
-                    // The other faces would fail as well, only slower.
+                    // The other faces would fail as well, only slower, unless one is
+                    // here already.
                     if is_offline(&error) {
-                        return Err(error);
+                        return face_ids
+                            .iter()
+                            .find_map(|face_id| self.pictures.cached_face(face_id))
+                            .ok_or(error);
                     }
                     last_error = Some(error);
                 }

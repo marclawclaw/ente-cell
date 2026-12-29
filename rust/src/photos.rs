@@ -116,6 +116,8 @@ impl PhotoCache {
                 let bounds = bounds.clone();
                 blocking(move || crop(&thumbnail, &bounds)).await
             }
+            // The original would fail as well, after minutes of trying.
+            Err(error) if is_offline(&error) => return Err(error),
             Err(error) => Err(error),
         };
         let sharp_enough = matches!(&from_thumbnail,
