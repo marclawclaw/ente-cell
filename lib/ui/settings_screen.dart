@@ -115,7 +115,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             ListTile(
               title: const Text('Group faces again'),
-              subtitle: const Text('If the groups look wrong. No download.'),
+              subtitle: const Text(
+                'Sorts the faces without a name into groups from scratch. '
+                'Try it if one person comes up many times, or if a group mixes '
+                'people. Those you named or ignored stay as they are.',
+              ),
               trailing: TextButton(
                 onPressed: processing.isBusy
                     ? null
@@ -153,7 +157,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showLicensePage(
                 context: context,
-                applicationName: 'People Game',
+                applicationName: 'Ente Cell',
               ),
             ),
           ],

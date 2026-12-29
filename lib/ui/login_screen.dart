@@ -163,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                     spacing: 16,
                     children: [
                       Text(
-                        'People Game',
+                        'Ente Cell',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 /// this app works on the user's Photos library.
 pub const CLIENT_PACKAGE: &str = "io.ente.photos";
 pub const CLIENT_VERSION: &str = env!("APP_VERSION");
-pub const USER_AGENT: &str = concat!("PeopleGameForEnte/", env!("APP_VERSION"));
+pub const USER_AGENT: &str = concat!("EnteCell/", env!("APP_VERSION"));
 
 /// Ente's passkey page only redirects to schemes it knows. We watch the result
 /// from the server, so the redirect merely brings the user back to the app.

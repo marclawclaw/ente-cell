@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
-description = "Rust core of People Game for Ente, built on Ente's own crates"
+description = "Rust core of Ente Cell, built on Ente's own crates"
 
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]

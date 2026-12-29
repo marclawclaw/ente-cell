@@ -3,7 +3,7 @@
     <!-- Nothing is backed up: the login key stays in this device's Keystore, and
          everything else can be downloaded again. -->
     <application
-        android:label="People Game"
+        android:label="Ente Cell"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:largeHeap="true"

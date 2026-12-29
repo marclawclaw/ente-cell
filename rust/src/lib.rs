@@ -1,4 +1,4 @@
-//! Rust core of People Game for Ente.
+//! Rust core of Ente Cell.
 //!
 //! `api` is the surface seen by Dart. Everything else is plain Rust that can be
 //! tested without Flutter.

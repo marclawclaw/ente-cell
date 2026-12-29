@@ -2,11 +2,11 @@ plugins {
     id 'com.android.library'
 }
 
-group 'io.github.marclawclaw.people_game.rust'
+group 'io.github.marclawclaw.ente_cell.rust'
 version '1.0'
 
 android {
-    namespace 'io.github.marclawclaw.people_game.rust'
+    namespace 'io.github.marclawclaw.ente_cell.rust'
     compileSdk rootProject.project(":app").android.compileSdk
 
     defaultConfig {

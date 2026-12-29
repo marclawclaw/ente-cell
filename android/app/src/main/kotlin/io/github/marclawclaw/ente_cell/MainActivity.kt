@@ -1,4 +1,4 @@
-package io.github.marclawclaw.people_game
+package io.github.marclawclaw.ente_cell
 
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity

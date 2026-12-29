@@ -91,6 +91,6 @@ jobs:
         with:
           # Signed with a throwaway key: for trying out, not for updating. The
           # release workflow signs this same file with the real one.
-          name: people-game-test-apk
+          name: ente-cell-test-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14

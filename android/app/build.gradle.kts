@@ -22,7 +22,7 @@ repositories {
 }
 
 android {
-    namespace = "io.github.marclawclaw.people_game"
+    namespace = "io.github.marclawclaw.ente_cell"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -32,7 +32,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.marclawclaw.people_game"
+        applicationId = "io.github.marclawclaw.ente_cell"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

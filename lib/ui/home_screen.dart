@@ -101,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
     listenable: Listenable.merge([_processing, widget.settings]),
     builder: (context, _) => Scaffold(
       appBar: AppBar(
-        title: const Text('People Game'),
+        title: const Text('Ente Cell'),
         actions: [
           IconButton(
             tooltip: 'Sync',

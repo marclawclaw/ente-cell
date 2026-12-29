@@ -1,8 +1,8 @@
-# People Game for Ente
+# Ente Cell
 
 Sort the faces in your [Ente Photos](https://ente.com) library against the clock.
 
-[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.marclawclaw.people_game%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmarclawclaw%2Fente-cell%22%2C%22author%22%3A%22marclawclaw%22%2C%22name%22%3A%22People%20Game%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%20%5C%22people-game-v.%2A%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D)
+[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.marclawclaw.ente_cell%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmarclawclaw%2Fente-cell%22%2C%22author%22%3A%22marclawclaw%22%2C%22name%22%3A%22Ente%20Cell%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%20%5C%22ente-cell-v.%2A%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D)
 
 | | | | |
 |---|---|---|---|
