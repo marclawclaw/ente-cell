@@ -838,4 +838,48 @@ void main() {
     // One that comes back with an undo is fetched after all.
     expect(await preloader.face('g3'), 'g3');
   });
+
+  testWidgets('a face that failed in the background is fetched on return', (
+    tester,
+  ) async {
+    var online = false;
+    var asked = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FetchedImage(
+          id: 'g1',
+          fetch: () {
+            asked++;
+            return online ? Future.value('back') : Future.error(offline);
+          },
+        ),
+      ),
+    );
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump(const Duration(minutes: 5));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 10));
+    }
+    expect(asked, 5); // It has given up.
+
+    online = true;
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    await tester.pump();
+    expect(asked, 6);
+    expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
+    expect(find.byType(Image), findsOneWidget);
+  });
 }

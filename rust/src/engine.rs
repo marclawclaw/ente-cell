@@ -477,7 +477,10 @@ impl Engine {
             }
             match self.face(&face_id, quick).await {
                 Ok(path) => return Ok(path),
-                Err(error) => last_error = Some(error),
+                Err(error) => {
+                    log::warn!("face {face_id} cannot be shown: {error:#}");
+                    last_error = Some(error);
+                }
             }
         }
         Err(last_error.unwrap_or_else(|| anyhow::anyhow!("there is no face to show")))

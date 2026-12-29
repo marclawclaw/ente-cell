@@ -53,13 +53,15 @@ class _FetchedImageState extends State<FetchedImage> {
   static const _mostTries = 5;
 
   String? _path, _quick;
-  bool _failed = false;
+  bool _failed = false, _loading = false;
   int _tries = 0;
   Timer? _again;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _resumed);
     _load();
   }
 
@@ -76,8 +78,19 @@ class _FetchedImageState extends State<FetchedImage> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _again?.cancel();
     super.dispose();
+  }
+
+  /// Android cuts the connection of an app in the background, so the tries made
+  /// there do not count.
+  void _resumed() {
+    final waiting = _failed && !_loading;
+    _tries = 0;
+    if (!waiting) return;
+    _again?.cancel();
+    _load();
   }
 
   void _load() {
@@ -90,6 +103,7 @@ class _FetchedImageState extends State<FetchedImage> {
     }
 
     _tries++;
+    _loading = true;
     if (_quick == null) {
       widget.fetchQuick?.call().then(
         (path) => update(() => _quick = path),
@@ -97,9 +111,13 @@ class _FetchedImageState extends State<FetchedImage> {
       );
     }
     widget.fetch().then(
-      (path) => update(() => _path = path),
+      (path) => update(() {
+        _path = path;
+        _failed = _loading = false;
+      }),
       onError: (_) => update(() {
         _failed = true;
+        _loading = false;
         // Often only the connection was gone for a moment.
         if (_tries < _mostTries) _again = Timer(_pause, _load);
       }),
