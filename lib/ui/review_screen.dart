@@ -206,6 +206,9 @@ class _ReviewScreenState extends State<ReviewScreen>
         // If the answer to an earlier attempt got lost, that attempt did it.
         if (applied == Applied.saved || _failed.contains(change)) {
           _saved.add(change);
+          if (change.$2 case final UnsavedFaces faces) {
+            widget.settings.addSorted(faces.change);
+          }
         } else {
           _alreadySorted++;
         }

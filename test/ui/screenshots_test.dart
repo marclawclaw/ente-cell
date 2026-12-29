@@ -10,8 +10,10 @@ import 'package:people_game/app.dart';
 import 'package:people_game/game/clock.dart';
 import 'package:people_game/game/leaderboard.dart';
 import 'package:people_game/game/score.dart';
+import 'package:people_game/game/timeline.dart';
 import 'package:people_game/ui/leaderboard_screen.dart';
 import 'package:people_game/ui/score_screen.dart';
+import 'package:people_game/ui/timeline_screen.dart';
 
 import 'fakes.dart';
 
@@ -168,5 +170,35 @@ void main() {
     await open(LeaderboardScreen(backend: backend, scores: settings.scores));
     await tester.pumpAndSettle();
     await shoot('leaderboard');
+
+    var left = 412;
+    var timeline = const Timeline([]).withLeft(DateTime(2026, 11, 18), left);
+    for (final (day, named, people, ignored, more) in [
+      (18, 21, 3, 6, 0),
+      (20, 34, 2, 11, 0),
+      (23, 0, 0, 0, 38),
+      (24, 18, 0, 4, 0),
+      (28, 47, 4, 15, 0),
+      (33, 26, 1, 9, 0),
+      (36, 0, 0, 0, 12),
+      (37, 39, 2, 8, 0),
+    ]) {
+      final at = DateTime(2026, 11, day);
+      left += more - named - ignored;
+      if (named > 0) {
+        timeline = timeline.withSorted(
+          at,
+          named: named,
+          newPeople: people,
+          ignored: ignored,
+        );
+      }
+      timeline = timeline.withLeft(at, left);
+    }
+    await open(
+      TimelineScreen(timeline: timeline, today: DateTime(2026, 12, 9)),
+    );
+    await tester.pumpAndSettle();
+    await shoot('timeline');
   });
 }

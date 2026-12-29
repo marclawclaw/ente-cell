@@ -4,6 +4,7 @@ import 'backend.dart';
 import 'connection.dart';
 import 'device.dart';
 import 'settings.dart';
+import 'unsaved.dart';
 
 enum Activity { none, syncing, indexing, maintaining }
 
@@ -58,6 +59,10 @@ class Processing extends ChangeNotifier {
       if (number != _refreshes) return;
       status = found;
       unsorted = groups;
+      // Not while only a part is here, as after a reset of the face data.
+      if (!syncFailed && status!.filesWithFaceData > 0) {
+        settings.countLeft(groups.length);
+      }
     } catch (failure) {
       if (number != _refreshes) return;
       error = describeError(failure);
@@ -89,7 +94,10 @@ class Processing extends ChangeNotifier {
     for (final unsaved in [...left]) {
       _report('Saving the rest of your last game', total - left.length, total);
       try {
-        await unsaved.save(backend);
+        final applied = await unsaved.save(backend);
+        if (unsaved is UnsavedFaces && applied == Applied.saved) {
+          settings.addSorted(unsaved.change);
+        }
         left.remove(unsaved);
       } on AppError catch (failure) {
         if (failure.kind == ErrorKind.busy) {

@@ -22,6 +22,7 @@ import 'package:people_game/ui/game_screen.dart';
 import 'package:people_game/ui/photo_screen.dart';
 import 'package:people_game/ui/score_screen.dart';
 import 'package:people_game/ui/scoring.dart';
+import 'package:people_game/ui/timeline_screen.dart';
 
 import 'fakes.dart';
 
@@ -1362,7 +1363,8 @@ void main() {
     expect(find.text('Only a preview could be loaded.'), findsNothing);
   });
 
-  Score scored(int faces) => Score(
+  Score scored(int faces, {DateTime? at}) => Score(
+    at: at,
     played: const Duration(minutes: 2),
     facesSorted: faces,
     photosSorted: faces,
@@ -1384,6 +1386,101 @@ void main() {
     expect(settings.scores.last.facesSorted, 99);
     // The newest ones, the best, and its nine runners-up.
     expect(settings.scores, hasLength(60));
+  });
+
+  testWidgets('the timeline follows what is saved', (tester) async {
+    backend = FakeBackend(faces: 3);
+    await openApp(tester);
+    expect(find.text('0 named, 3 to go'), findsOneWidget);
+    await tester.tap(find.text('No limit'));
+    await settle(tester);
+    await tester.tap(find.text('Start game'));
+    await settle(tester);
+    await drag(tester, cell(0), find.byKey(const ValueKey('Ignore')));
+    await finish(tester);
+    await tester.tap(find.text('Name').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save 2 changes to Ente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 named, 1 to go'), findsOneWidget);
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 face named, 1 ignored'), findsOneWidget);
+    expect(find.text('face left to name'), findsOneWidget);
+    expect(find.text('Today: 1'), findsOneWidget);
+    expect(settings.timeline.days.single.before, 3);
+  });
+
+  testWidgets('a touch on the timeline tells the count of a day', (
+    tester,
+  ) async {
+    settings
+      ..countLeft(30, at: DateTime(2026, 12, 1))
+      ..countLeft(20, at: DateTime(2026, 12, 5))
+      ..countLeft(26, at: DateTime(2026, 12, 9));
+    phone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TimelineScreen(
+          timeline: settings.timeline,
+          today: DateTime(2026, 12, 10),
+        ),
+      ),
+    );
+    expect(find.text('Today: 26'), findsOneWidget);
+    expect(find.text('6 more faces to name'), findsOneWidget);
+    expect(find.text('10 faces fewer to name'), findsOneWidget);
+    expect(find.text('First count of your faces'), findsOneWidget);
+    // Nothing changed on the 7th.
+    await tester.tapAt(
+      tester.getCenter(find.byKey(const ValueKey('chart'))) +
+          const Offset(69, 0),
+    );
+    await tester.pump();
+    expect(find.text('7 Dec: 20'), findsOneWidget);
+  });
+
+  testWidgets('the timeline counts only what was read to the end', (
+    tester,
+  ) async {
+    settings.unsaved = [
+      const UnsavedFaces(
+        Change(
+          target: Target.newPerson(name: 'Dora'),
+          groupIds: ['g1', 'g2'],
+        ),
+      ),
+    ];
+    backend.syncErrors.addAll([offline, offline]);
+    await openApp(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(settings.timeline.named, 2, reason: 'saved from an earlier game');
+    expect(settings.timeline.left, isNull);
+    await tester.tap(find.byIcon(Icons.sync));
+    await tester.pumpAndSettle();
+    expect(settings.timeline.named, 2);
+    expect(settings.timeline.left, 28);
+    settings.clearAccount();
+    expect(settings.timeline.days, isEmpty);
+  });
+
+  test('the timeline begins with the games that are still known', () {
+    final at = DateTime(2026, 12, 3, 20);
+    settings
+      ..addScore(scored(5, at: at))
+      ..addScore(scored(4, at: at))
+      ..addScore(scored(3));
+    expect(settings.timeline.days.single.named, 9);
+    settings.countLeft(40, at: at);
+    settings.addScore(scored(7, at: at));
+    expect(settings.timeline.named, 9, reason: 'counted when saved, not twice');
   });
 
   testWidgets('the score says how far the best run is', (tester) async {
