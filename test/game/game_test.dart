@@ -16,6 +16,9 @@ List<String?> shown(Game game) => [
   for (final cell in game.cells) cell?.shown.id,
 ];
 
+ReviewItem item(Review review, String face) =>
+    review.items.firstWhere((item) => item.cell.shown.id == face);
+
 void main() {
   group('moves', () {
     test('merging keeps the target face and refills the origin', () {
@@ -92,23 +95,23 @@ void main() {
       expect(review.kept.length, 3);
       expect(review.parked.length, 2);
       expect(review.undecided, 3);
-      review.kept[0].decision = const AssignNew('Ann');
-      review.kept[1].decision = const AssignNew('ann ');
-      review.kept[2].decision = const AssignExisting('p1', 'Bob');
+      item(review, 'f1').decision = const AssignNew('Ann');
+      item(review, 'f0').decision = const AssignNew('ann ');
+      item(review, 'f2').decision = const AssignExisting('p1', 'Bob');
       final plan = review.plan();
       expect(plan.map((change) => change.groupIds), [
-        ['f0', 'f1'],
         ['f2'],
-        ['f3'],
+        ['f1', 'f0'],
         ['f4'],
+        ['f3'],
       ]);
       expect(review.corrections, 0, reason: 'naming is not a correction');
     });
 
     test('undecided, skipped and emptied cells are not saved', () {
       final review = Review(game(4));
-      review.items[0].decision = const SkipCell();
-      review.items[1]
+      item(review, 'f0').decision = const SkipCell();
+      item(review, 'f1')
         ..decision = const AssignNew('Ann')
         ..removed.add('f1');
       expect(review.plan(), isEmpty);
@@ -120,8 +123,8 @@ void main() {
         ..ignore(3);
       final review = Review(g);
       review.parked.single.decision = const AssignNew('Ann');
-      review.kept[0].decision = const SkipCell();
-      review.kept[1]
+      item(review, 'f4').decision = const SkipCell();
+      item(review, 'f1')
         ..decision = const AssignNew('Bob')
         ..removed.add('f0');
       expect(review.corrections, 3);
@@ -139,8 +142,8 @@ void main() {
         ..ignore(3)
         ..skip(2);
       final review = Review(g);
-      review.kept[0].decision = const AssignNew('Ann');
-      review.kept[1].decision = const AssignExisting('p', 'Bob');
+      item(review, 'f4').decision = const AssignNew('Ann');
+      item(review, 'f1').decision = const AssignExisting('p', 'Bob');
       final plan = review.plan();
       final score = Score.of(review, plan, const Duration(minutes: 2));
       expect(score.facesSorted, 3);
@@ -169,5 +172,31 @@ void main() {
     expect(formatClock(const Duration(minutes: 2)), '2:00');
     expect(formatClock(const Duration(seconds: 59, milliseconds: 1)), '1:00');
     expect(formatClock(Duration.zero), '0:00');
+  });
+
+  test('the review starts with the faces in most pictures', () {
+    Face face(String id, int photos) =>
+        Face(id: id, faces: photos, photos: photos);
+    final game = Game(
+      deck: [
+        face('a', 5),
+        face('b', 9),
+        face('c', 5),
+        face('d', 3),
+        face('e', 1),
+        face('f', 8),
+      ],
+      cells: 6,
+    );
+    // Together in more pictures than any other.
+    game.merge(2, 0);
+    game.ignore(4);
+    game.ignore(5);
+    final review = Review(game);
+    expect(
+      [for (final item in review.kept) item.cell.shown.id],
+      ['a', 'b', 'd'],
+    );
+    expect([for (final item in review.parked) item.cell.shown.id], ['f', 'e']);
   });
 }

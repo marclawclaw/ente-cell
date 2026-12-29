@@ -94,12 +94,24 @@ class PlannedChange {
 class Review {
   Review(Game game)
     : items = [
-        for (final cell in game.cells)
-          if (cell != null) ReviewItem._(cell, const Undecided()),
-        for (final cell in game.ignored) ReviewItem._(cell, const IgnoreCell()),
+        for (final cell in _mostPicturesFirst(game.cells.nonNulls))
+          ReviewItem._(cell, const Undecided()),
+        for (final cell in _mostPicturesFirst(game.ignored))
+          ReviewItem._(cell, const IgnoreCell()),
       ],
       merges = game.merges,
       skippedInGame = game.skipped.length;
+
+  /// So that the names that matter most come first, should the player stop early.
+  /// Settled once: the list must not jump while it is being worked on.
+  static List<Cell> _mostPicturesFirst(Iterable<Cell> cells) {
+    final sorted = cells.indexed.toList()
+      ..sort((a, b) {
+        final byPictures = b.$2.photos.compareTo(a.$2.photos);
+        return byPictures != 0 ? byPictures : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, cell) in sorted) cell];
+  }
 
   final List<ReviewItem> items;
   final int merges;

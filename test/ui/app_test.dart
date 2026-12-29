@@ -220,7 +220,7 @@ void main() {
     expect(backend.applied, isEmpty, reason: 'nothing is saved while playing');
 
     await finish(tester);
-    // The first two cells are g20 and g1 with g0.
+    // g1 with g0 comes first, being in the most pictures.
     Finder inItem(String id, Finder what) =>
         find.descendant(of: find.byKey(ValueKey('review $id')), matching: what);
     await tester.tap(inItem('g20', find.text('Name')));
@@ -250,8 +250,8 @@ void main() {
           (change.target, change.groupIds.join(' ')),
       ],
       [
-        (const Target.existingPerson(id: 'p1'), 'g20'),
         (const Target.newPerson(name: 'Dora'), 'g1 g0'),
+        (const Target.existingPerson(id: 'p1'), 'g20'),
         (const Target.ignore(), 'g2'),
       ],
     );
