@@ -12,6 +12,7 @@ import 'game_screen.dart';
 import 'leaderboard_screen.dart';
 import 'scoring.dart';
 import 'settings_screen.dart';
+import 'timeline_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -152,6 +153,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             if (widget.settings.scores.isNotEmpty) ...[
               const SizedBox(height: 16),
               _bestRuns(),
+            ],
+            if (widget.settings.timeline.days.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _timeline(),
             ],
             if (!_unread) ...[const SizedBox(height: 16), _faceData()],
           ],
@@ -341,6 +346,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _timeline() {
+    final timeline = widget.settings.timeline;
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: const Icon(Icons.timeline),
+        title: Text('Timeline', style: Theme.of(context).textTheme.titleLarge),
+        subtitle: Text(
+          [
+            '${formatPoints(timeline.named)} named',
+            if (timeline.left case final left?) '${formatPoints(left)} to go',
+          ].join(', '),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => TimelineScreen(timeline: timeline),
           ),
         ),
       ),

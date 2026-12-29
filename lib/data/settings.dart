@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../game/clock.dart';
 import '../game/leaderboard.dart';
 import '../game/score.dart';
+import '../game/timeline.dart';
+import 'backend.dart';
 import 'unsaved.dart';
 
 class GridSize {
@@ -103,6 +105,40 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Unlike the scores, it forgets nothing. It begins with what they still tell.
+  Timeline get timeline => switch (_preferences.getStringList('timeline')) {
+    final days? => Timeline([
+      for (final text in days)
+        TimelineDay.fromJson(jsonDecode(text) as Map<String, dynamic>),
+    ]),
+    null => Timeline.ofScores(scores),
+  };
+
+  void _keepTimeline(Timeline timeline) {
+    _preferences.setStringList('timeline', [
+      for (final day in timeline.days) jsonEncode(day.toJson()),
+    ]);
+    notifyListeners();
+  }
+
+  /// To be called once for every change to faces that reached Ente.
+  void addSorted(Change change, {DateTime? at}) {
+    final faces = change.groupIds.length;
+    final ignored = change.target is Target_Ignore;
+    _keepTimeline(
+      timeline.withSorted(
+        at ?? DateTime.now(),
+        named: ignored ? 0 : faces,
+        newPeople: change.target is Target_NewPerson ? 1 : 0,
+        ignored: ignored ? faces : 0,
+      ),
+    );
+  }
+
+  /// Notes how many faces have no name now.
+  void countLeft(int left, {DateTime? at}) =>
+      _keepTimeline(timeline.withLeft(at ?? DateTime.now(), left));
+
   /// What is left of the last save, in case it was cut short.
   List<Unsaved> get unsaved => [
     for (final text
@@ -118,6 +154,7 @@ class Settings extends ChangeNotifier {
   /// Forgets what belongs to the account.
   void clearAccount() {
     _preferences.remove('scores');
+    _preferences.remove('timeline');
     _preferences.remove('unsaved');
     // Whoever logs in next has not asked for it.
     _preferences.remove('includeHidden');

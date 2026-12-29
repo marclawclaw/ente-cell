@@ -4,6 +4,7 @@ import 'package:people_game/game/game.dart';
 import 'package:people_game/game/review.dart';
 import 'package:people_game/game/leaderboard.dart';
 import 'package:people_game/game/score.dart';
+import 'package:people_game/game/timeline.dart';
 
 Game game(int faces, {int cells = 4}) => Game(
   deck: [
@@ -239,6 +240,61 @@ void main() {
       expect(Score.fromJson(old(300)).length, GameLength.fiveMinutes);
       expect(Score.fromJson(old(77)).length, GameLength.unlimited);
       expect(Score.fromJson(old(77)).people, isEmpty);
+    });
+  });
+
+  group('timeline', () {
+    final monday = DateTime(2026, 12, 7, 23, 30);
+    final tuesday = DateTime(2026, 12, 8, 0, 10);
+
+    test('adds up a day and keeps its last count', () {
+      final timeline = const Timeline([])
+          .withLeft(monday, 30)
+          .withSorted(monday, named: 3, newPeople: 1)
+          .withSorted(monday, ignored: 2)
+          .withLeft(monday, 25)
+          .withSorted(tuesday, named: 1)
+          .withLeft(tuesday, 24);
+      expect(
+        [for (final day in timeline.days) (day.before, day.named, day.left)],
+        [(30, 3, 25), (null, 1, 24)],
+      );
+      expect(timeline.named, 4);
+      expect(timeline.newPeople, 1);
+      expect(timeline.ignored, 2);
+      expect(timeline.left, 24);
+      final again = [
+        for (final day in timeline.days) TimelineDay.fromJson(day.toJson()),
+      ];
+      expect(again.map((day) => day.day), timeline.days.map((day) => day.day));
+      expect(
+        again.map((day) => day.toJson()),
+        timeline.days.map((day) => day.toJson()),
+      );
+    });
+
+    test('a day without a change is not listed', () {
+      final timeline = const Timeline([]).withLeft(monday, 30);
+      expect(timeline.withLeft(tuesday, 30).days, hasLength(1));
+      expect(timeline.withLeft(tuesday, 31).days, hasLength(2));
+    });
+
+    test('has round numbers at the side', () {
+      expect(axisFor([30, 12]), [0, 10, 20, 30]);
+      expect(axisFor([5012, 4985]), [4980, 4990, 5000, 5010, 5020]);
+      expect(axisFor([0]), [0, 1]);
+      expect(axisFor([1000]), [1000, 1001]);
+      for (final values in [
+        [1, 0],
+        [7, 7],
+        [952, 0],
+        [12345, 9000],
+      ]) {
+        final axis = axisFor(values);
+        expect(axis.length, inInclusiveRange(2, 6));
+        expect(axis.first, lessThanOrEqualTo(values.last));
+        expect(axis.last, greaterThanOrEqualTo(values.first));
+      }
     });
   });
 
