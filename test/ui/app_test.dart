@@ -817,4 +817,25 @@ void main() {
     await tester.pump();
     expect(shows('late'), findsOneWidget);
   });
+
+  test('faces that left the grid do not hold up the others', () async {
+    final gate = backend.faceGate = Completer<void>();
+    final preloader = Preloader(backend, warm: (_) async {});
+    final gone = [for (var i = 0; i < 9; i++) preloader.face('g$i')];
+    final outcomes = Future.wait([
+      for (final face in gone) face.then((_) => true, onError: (_) => false),
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    preloader.keepOnly({'g20'});
+    final here = preloader.face('g20');
+    gate.complete();
+    expect(await here, 'g20');
+    // Only the three that had begun.
+    expect(await outcomes, [
+      true, true, true, false, false, false, false, false, false, //
+    ]);
+    expect(backend.fetched, isNot(contains('g3')));
+    // One that comes back with an undo is fetched after all.
+    expect(await preloader.face('g3'), 'g3');
+  });
 }

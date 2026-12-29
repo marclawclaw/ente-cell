@@ -107,10 +107,13 @@ impl PhotoCache {
             return Ok(path);
         }
         let path = self.path(FACES, face_id);
-        let thumbnail = self.thumbnail(session, source).await?;
-        let from_thumbnail = {
-            let bounds = bounds.clone();
-            blocking(move || crop(&thumbnail, &bounds)).await
+        // Without a thumbnail there is still the original.
+        let from_thumbnail = match self.thumbnail(session, source).await {
+            Ok(thumbnail) => {
+                let bounds = bounds.clone();
+                blocking(move || crop(&thumbnail, &bounds)).await
+            }
+            Err(error) => Err(error),
         };
         let sharp_enough = matches!(&from_thumbnail,
             Ok((_, side)) if *side >= MIN_FACE_SIDE_IN_THUMBNAIL);

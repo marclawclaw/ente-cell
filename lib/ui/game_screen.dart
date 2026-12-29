@@ -329,6 +329,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         builder: (context, box) {
           final face = _FaceTile(
             backend: widget.backend,
+            preloader: _preloader,
             cell: cell,
             highlighted: incoming.isNotEmpty,
           );
@@ -440,11 +441,13 @@ class _Bin {
 class _FaceTile extends StatelessWidget {
   const _FaceTile({
     required this.backend,
+    required this.preloader,
     required this.cell,
     required this.highlighted,
   });
 
   final Backend backend;
+  final Preloader preloader;
   final Cell cell;
   final bool highlighted;
 
@@ -472,7 +475,7 @@ class _FaceTile extends StatelessWidget {
           children: [
             FetchedImage(
               id: cell.shown.id,
-              fetch: () => backend.groupFace(cell.shown.id),
+              fetch: () => preloader.face(cell.shown.id),
               fetchQuick: () => backend.quickGroupFace(cell.shown.id),
             ),
             if (cell.isMerged)
