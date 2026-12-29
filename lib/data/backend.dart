@@ -16,11 +16,17 @@ abstract class Backend {
   Stream<IndexEvent> index();
   void cancelIndexing();
   Future<EngineStatus> status();
+
+  /// In the order to sort them. Those that look like somebody with a name are
+  /// always among them, however few pictures they are in.
   Future<List<FaceGroup>> groups({required int minPhotos});
 
   /// Those who look most like the faces of these groups come first, then those
   /// in most pictures.
   Future<List<PersonInfo>> people({List<String> like = const []});
+
+  /// The face of a group from a small download: there soon, but maybe blurry.
+  Future<String> quickGroupFace(String groupId);
 
   /// These four give the path of a JPEG on this device.
   Future<String> groupFace(String groupId);
@@ -74,8 +80,15 @@ class RustBackend implements Backend {
   Future<List<PersonInfo>> people({List<String> like = const []}) =>
       _engine.people(likeGroupIds: like);
   @override
-  Future<String> groupFace(String groupId) =>
-      _once('face $groupId', () => _engine.groupFace(groupId: groupId));
+  Future<String> groupFace(String groupId) => _once(
+    'face $groupId',
+    () => _engine.groupFace(groupId: groupId, quick: false),
+  );
+  @override
+  Future<String> quickGroupFace(String groupId) => _once(
+    'quick face $groupId',
+    () => _engine.groupFace(groupId: groupId, quick: true),
+  );
   @override
   Future<String> personFace(String personId) =>
       _once('person $personId', () => _engine.personFace(personId: personId));

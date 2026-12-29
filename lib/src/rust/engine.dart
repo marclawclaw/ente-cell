@@ -70,14 +70,19 @@ class FaceGroup {
   final BigInt faces;
   final BigInt photos;
 
+  /// Looks like somebody who has a name.
+  final bool familiar;
+
   const FaceGroup({
     required this.id,
     required this.faces,
     required this.photos,
+    required this.familiar,
   });
 
   @override
-  int get hashCode => id.hashCode ^ faces.hashCode ^ photos.hashCode;
+  int get hashCode =>
+      id.hashCode ^ faces.hashCode ^ photos.hashCode ^ familiar.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -86,7 +91,8 @@ class FaceGroup {
           runtimeType == other.runtimeType &&
           id == other.id &&
           faces == other.faces &&
-          photos == other.photos;
+          photos == other.photos &&
+          familiar == other.familiar;
 }
 
 class PersonInfo {

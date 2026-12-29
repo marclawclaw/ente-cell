@@ -30,7 +30,11 @@ class Preloader {
   int _limit = _beforeGame;
   int _running = 0;
   bool _stopped = false;
-  final Queue<_Job> _faces = Queue(), _pictures = Queue(), _people = Queue();
+  final Queue<_Job> _quick = Queue(),
+      _faces = Queue(),
+      _pictures = Queue(),
+      _people = Queue();
+  late final _queues = [_quick, _faces, _pictures, _people];
   final Map<String, Future<void>> _cells = {};
 
   /// Completes once the cell of this group is ready, or cannot be. Faces go
@@ -38,6 +42,11 @@ class Preloader {
   Future<void> cell(String groupId) => _cells.putIfAbsent(
     groupId,
     () => Future.wait([
+      _queue(
+        _quick,
+        groupId,
+        () async => warm(await backend.quickGroupFace(groupId)),
+      ),
       _queue(
         _faces,
         groupId,
@@ -77,7 +86,7 @@ class Preloader {
 
   /// Nobody waits for a dropped cell any longer, but it may be asked for again.
   void _drop(bool Function(_Job job) unwanted) {
-    for (final queue in [_faces, _pictures, _people]) {
+    for (final queue in _queues) {
       for (final job in queue.where(unwanted).toList()) {
         queue.remove(job);
         _cells.remove(job.groupId);
@@ -127,11 +136,7 @@ class Preloader {
 
   void _next() {
     while (_running < _limit) {
-      final queue = [
-        _faces,
-        _pictures,
-        _people,
-      ].where((queue) => queue.isNotEmpty).firstOrNull;
+      final queue = _queues.where((queue) => queue.isNotEmpty).firstOrNull;
       if (queue == null) return;
       final job = queue.removeFirst();
       _running++;

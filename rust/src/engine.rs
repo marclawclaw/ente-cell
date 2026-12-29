@@ -1,6 +1,7 @@
 //! Ties everything together for one logged in account.
 
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
@@ -33,6 +34,9 @@ use crate::{
 
 /// Pictures handled at once. Each can take a lot of memory while decoding.
 const PARALLEL_PICTURES: usize = 3;
+/// Thumbnails are small. They have places of their own, so that they never wait
+/// for the originals.
+const PARALLEL_THUMBNAILS: usize = 4;
 /// How many faces of a group to try before giving up on showing it.
 const COVER_ATTEMPTS: i64 = 5;
 const UPDATE_ATTEMPTS: usize = 3;
@@ -51,6 +55,7 @@ pub struct Engine {
     busy: Mutex<()>,
     cancelled: AtomicBool,
     downloads: Semaphore,
+    thumbnails: Semaphore,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +90,8 @@ pub struct FaceGroup {
     pub id: String,
     pub faces: usize,
     pub photos: usize,
+    /// Looks like somebody who has a name.
+    pub familiar: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,6 +162,7 @@ impl Engine {
             busy: Mutex::new(()),
             cancelled: AtomicBool::new(false),
             downloads: Semaphore::new(PARALLEL_PICTURES),
+            thumbnails: Semaphore::new(PARALLEL_THUMBNAILS),
         }))
     }
 
@@ -292,7 +300,7 @@ impl Engine {
             files_missing_face_data: missing.len(),
             files_to_download: to_download,
             files_failed: self.library.count_failures()?,
-            unsorted_groups: self.groups(1)?.len(),
+            unsorted_groups: self.unnamed()?.len(),
             people: records.len() - ignored,
             ignored,
             models_ready: indexing::models_ready(&self.models),
@@ -302,14 +310,81 @@ impl Engine {
         })
     }
 
-    /// Unsorted groups seen in at least `min_photos` visible pictures, biggest first.
+    /// Unsorted groups in the order to sort them. Those that look like somebody with
+    /// a name come first, person by person, so that they can be merged: the person
+    /// in most pictures first, surely similar ones before the others. Then follow
+    /// the groups seen in at least `min_photos` visible pictures, biggest first.
     pub fn groups(&self, min_photos: usize) -> Result<Vec<FaceGroup>> {
+        let unnamed = self.unnamed()?;
+        // The game works without, only in a less useful order.
+        let similar = self.resemblances(&unnamed).unwrap_or_else(|error| {
+            log::warn!("similar people: {error:#}");
+            HashMap::new()
+        });
+        let ranks: HashMap<String, usize> = self
+            .people(&[])?
+            .into_iter()
+            .enumerate()
+            .map(|(rank, person)| (person.id, rank))
+            .collect();
+        let mut groups: Vec<(FaceGroup, (u8, usize, f64))> = unnamed
+            .into_iter()
+            .map(|(mut group, _)| {
+                let order = match similar.get(&group.id) {
+                    Some(like) => (
+                        u8::from(!like.is_good()),
+                        ranks.get(&like.person_id).copied().unwrap_or(usize::MAX),
+                        like.distance,
+                    ),
+                    None => (2, 0, 0.0),
+                };
+                group.familiar = order.0 < 2;
+                (group, order)
+            })
+            .filter(|(group, _)| group.familiar || group.photos >= min_photos)
+            .collect();
+        groups.sort_by(|(a, x), (b, y)| {
+            (x.0, x.1)
+                .cmp(&(y.0, y.1))
+                .then_with(|| x.2.total_cmp(&y.2))
+                .then_with(|| (Reverse(a.photos), &a.id).cmp(&(Reverse(b.photos), &b.id)))
+        });
+        Ok(groups.into_iter().map(|(group, _)| group).collect())
+    }
+
+    fn resemblances(
+        &self,
+        unnamed: &[(FaceGroup, HashSet<i64>)],
+    ) -> Result<HashMap<String, ml::Resemblance>> {
+        let records = people::records(&self.library)?;
+        let person_files = records
+            .iter()
+            .filter(|record| !record.person.hidden && record.person.is_named())
+            .map(|record| {
+                let files = record.person.file_ids().into_iter().collect();
+                (record.id.clone(), files)
+            })
+            .collect();
+        let groups = unnamed
+            .iter()
+            .map(|(group, files)| (group.id.clone(), files.clone()))
+            .collect();
+        ml::resemblances(
+            &self.store,
+            &groups,
+            &person_files,
+            &people::rejected(&records),
+        )
+    }
+
+    /// Unsorted groups with the visible pictures they are in, in no order.
+    fn unnamed(&self) -> Result<Vec<(FaceGroup, HashSet<i64>)>> {
         let db = self.store.db();
         let named = db.get_cluster_id_to_person_id()?;
         // A lone face too blurry to recognise. Ente's app hides these as well.
         let bad = db.get_bad_face_singleton_cluster_ids()?;
         let visible = self.library.visible_ids()?;
-        let mut groups: Vec<FaceGroup> = db
+        Ok(db
             .get_all_cluster_id_to_face_ids()?
             .into_iter()
             .filter(|(id, _)| !named.contains_key(id) && !bad.contains(id))
@@ -319,16 +394,17 @@ impl Engine {
                     .filter_map(|face_id| file_id_of(face_id))
                     .filter(|file_id| visible.contains(file_id))
                     .collect();
-                let photos = files.iter().collect::<HashSet<_>>().len();
-                (photos >= min_photos.max(1)).then_some(FaceGroup {
+                let faces = files.len();
+                let files: HashSet<i64> = files.into_iter().collect();
+                let group = FaceGroup {
                     id,
-                    faces: files.len(),
-                    photos,
-                })
+                    faces,
+                    photos: files.len(),
+                    familiar: false,
+                };
+                (group.photos > 0).then_some((group, files))
             })
-            .collect();
-        groups.sort_by(|a, b| (b.photos, &a.id).cmp(&(a.photos, &b.id)));
-        Ok(groups)
+            .collect())
     }
 
     /// People that can be picked in the review: those who look most like the faces
@@ -364,12 +440,13 @@ impl Engine {
         Ok(people)
     }
 
-    pub async fn group_face(&self, group_id: &str) -> Result<PathBuf> {
+    /// With `quick`, only the thumbnail is fetched, however blurry the face is in it.
+    pub async fn group_face(&self, group_id: &str, quick: bool) -> Result<PathBuf> {
         let faces = self
             .store
             .db()
             .get_face_ids_for_cluster_ordered_by_score(group_id, COVER_ATTEMPTS)?;
-        self.first_face(faces).await
+        self.first_face(faces, quick).await
     }
 
     pub async fn person_face(&self, person_id: &str) -> Result<PathBuf> {
@@ -388,17 +465,17 @@ impl Engine {
                     .get_face_ids_for_cluster_ordered_by_score(&cluster.id, 1)?,
             );
         }
-        self.first_face(faces).await
+        self.first_face(faces, false).await
     }
 
-    async fn first_face(&self, face_ids: Vec<String>) -> Result<PathBuf> {
+    async fn first_face(&self, face_ids: Vec<String>, quick: bool) -> Result<PathBuf> {
         let mut last_error = None;
         let visible = self.library.visible_ids()?;
         for face_id in face_ids {
             if !file_id_of(&face_id).is_some_and(|id| visible.contains(&id)) {
                 continue;
             }
-            match self.face(&face_id).await {
+            match self.face(&face_id, quick).await {
                 Ok(path) => return Ok(path),
                 Err(error) => last_error = Some(error),
             }
@@ -406,7 +483,7 @@ impl Engine {
         Err(last_error.unwrap_or_else(|| anyhow::anyhow!("there is no face to show")))
     }
 
-    async fn face(&self, face_id: &str) -> Result<PathBuf> {
+    async fn face(&self, face_id: &str, quick: bool) -> Result<PathBuf> {
         if let Some(path) = self.pictures.cached_face(face_id) {
             return Ok(path);
         }
@@ -421,19 +498,22 @@ impl Engine {
             .library
             .source(file_id)?
             .context("the picture no longer exists")?;
+        let bounds = FaceBox {
+            x: bounds.x as f32,
+            y: bounds.y as f32,
+            width: bounds.width as f32,
+            height: bounds.height as f32,
+        };
+        if quick {
+            let _permit = self.thumbnails.acquire().await?;
+            return self
+                .pictures
+                .quick_face(&self.session, &source, face_id, bounds)
+                .await;
+        }
         let _permit = self.downloads.acquire().await?;
         self.pictures
-            .face(
-                &self.session,
-                &source,
-                face_id,
-                FaceBox {
-                    x: bounds.x as f32,
-                    y: bounds.y as f32,
-                    width: bounds.width as f32,
-                    height: bounds.height as f32,
-                },
-            )
+            .face(&self.session, &source, face_id, bounds)
             .await
     }
 
@@ -490,7 +570,7 @@ impl Engine {
         if let Some(path) = self.pictures.cached_thumbnail(source.id) {
             return Ok(path);
         }
-        let _permit = self.downloads.acquire().await?;
+        let _permit = self.thumbnails.acquire().await?;
         self.pictures.thumbnail(&self.session, &source).await
     }
 

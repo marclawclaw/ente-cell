@@ -10,7 +10,7 @@ use anyhow::Result;
 use ente_core::Session;
 use ente_photos::{
     ml_data::{self, Outcome},
-    ml_store::{self, MlStore},
+    ml_store::{self, Index, MlStore, SearchParams},
     people::PersonLinks,
 };
 use rusqlite::params;
@@ -162,7 +162,101 @@ pub fn refresh_averages(store: &MlStore) -> Result<()> {
             break;
         }
     }
+    // The index over them is made from the averages where it has gaps.
+    store.fill_cluster_centroid_index(false)?;
     Ok(())
+}
+
+/// Ente's app takes a group this close for the same person, more or less surely.
+const GOOD_DISTANCE: f64 = 0.45;
+const MOST_DISTANCE: f64 = 0.65;
+/// At most this share of a group's pictures may show the person already. Nobody is
+/// in a picture twice, apart from mistakes and collages.
+const MOST_SHARED: f64 = 0.1;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Resemblance {
+    pub person_id: String,
+    pub distance: f64,
+}
+
+impl Resemblance {
+    pub fn is_good(&self) -> bool {
+        self.distance < GOOD_DISTANCE
+    }
+}
+
+/// The person that each group resembles most, for groups that resemble anybody.
+/// `groups` has the pictures of each group, `person_files` those of each person.
+pub fn resemblances(
+    store: &MlStore,
+    groups: &HashMap<String, HashSet<i64>>,
+    person_files: &HashMap<String, HashSet<i64>>,
+    rejected: &HashMap<String, HashSet<String>>,
+) -> Result<HashMap<String, Resemblance>> {
+    let mut cluster_people = store.db().get_cluster_id_to_person_id()?;
+    cluster_people.retain(|_, person_id| person_files.contains_key(person_id));
+    let person_clusters: Vec<String> = cluster_people.keys().cloned().collect();
+
+    // Who a group cannot be, by the groups of that person.
+    let mut excluded: HashMap<String, HashSet<String>> = HashMap::new();
+    for (cluster_id, person_id) in &cluster_people {
+        let theirs = &person_files[person_id];
+        let not_them = groups
+            .iter()
+            .filter(|(_, files)| {
+                files.intersection(theirs).count() as f64 > MOST_SHARED * files.len() as f64
+            })
+            .map(|(group_id, _)| group_id.clone())
+            .collect();
+        excluded.insert(cluster_id.clone(), not_them);
+    }
+    // Faces that the user took off a person.
+    let face_ids: Vec<&String> = rejected.keys().collect();
+    for face_id in face_ids {
+        if let Some(group_id) = store.db().get_cluster_id_for_face_id(face_id)? {
+            for cluster_id in &rejected[face_id] {
+                if let Some(groups) = excluded.get_mut(cluster_id) {
+                    groups.insert(group_id.clone());
+                }
+            }
+        }
+    }
+
+    if person_clusters.is_empty() || groups.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let everybody_close = SearchParams {
+        limit: None,
+        max_distance: Some(MOST_DISTANCE as f32),
+        exact: true,
+        allowed_keys: Some(person_clusters),
+    };
+    let (mut group_ids, mut averages) = (Vec::new(), Vec::new());
+    for group_id in groups.keys() {
+        if let Some(average) = store.get_vector(Index::ClusterCentroid, group_id)? {
+            group_ids.push(group_id.clone());
+            averages.push(average);
+        }
+    }
+    let closest = store.bulk_search(Index::ClusterCentroid, &averages, &everybody_close)?;
+    let mut found = HashMap::new();
+    for (key, matches) in group_ids.into_iter().zip(closest) {
+        // Closest first.
+        let best = matches
+            .into_iter()
+            .find(|person| !excluded[&person.key].contains(&key));
+        if let Some(best) = best {
+            found.insert(
+                key,
+                Resemblance {
+                    person_id: cluster_people[&best.key].clone(),
+                    distance: f64::from(best.distance),
+                },
+            );
+        }
+    }
+    Ok(found)
 }
 
 /// How much each person looks like the closest of the given groups, worked out
@@ -325,6 +419,96 @@ mod tests {
         assert_eq!(like(&["left"], &bob).len(), 1);
         assert!(like(&["unknown"], &everybody).is_empty());
         assert!(like(&[], &everybody).is_empty());
+    }
+
+    #[test]
+    fn groups_resemble_the_closest_person_they_can_be() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("faces.db")).unwrap();
+        let faces = [0.0, 90.0, 10.0, 80.0, 52.0, 200.0, 20.0, 25.0];
+        let faces: Vec<FaceRow> = (1..).zip(faces).map(|(id, at)| face(id, at)).collect();
+        store.bulk_insert_faces(&faces).unwrap();
+        store
+            .replace_person_links(&PersonLinks {
+                face_clusters: map(&[
+                    ("1_face", "ann"),
+                    ("2_face", "bob"),
+                    ("3_face", "like ann"),
+                    ("4_face", "like bob"),
+                    ("5_face", "between"),
+                    ("6_face", "stranger"),
+                    ("7_face", "next to ann"),
+                    ("8_face", "taken off ann"),
+                ]),
+                cluster_people: map(&[("ann", "Ann"), ("bob", "Bob")]),
+            })
+            .unwrap();
+        refresh_averages(&store).unwrap();
+        let groups: HashMap<String, HashSet<i64>> = [
+            ("like ann", 3),
+            ("like bob", 4),
+            ("between", 5),
+            ("stranger", 6),
+            ("next to ann", 7),
+            ("taken off ann", 8),
+        ]
+        .map(|(id, file)| (id.to_owned(), HashSet::from([file])))
+        .into();
+        let files = HashMap::from([
+            // Ann is in picture 7 herself.
+            ("Ann".to_owned(), HashSet::from([1, 7])),
+            ("Bob".to_owned(), HashSet::from([2])),
+        ]);
+        let rejected = HashMap::from([("8_face".to_owned(), HashSet::from(["ann".to_owned()]))]);
+
+        let found = resemblances(&store, &groups, &files, &rejected).unwrap();
+        let who = |id: &str| {
+            let like = found.get(id)?;
+            Some((like.person_id.as_str(), like.is_good()))
+        };
+        assert_eq!(who("like ann"), Some(("Ann", true)));
+        assert_eq!(who("like bob"), Some(("Bob", true)));
+        assert_eq!(who("between"), Some(("Bob", true)));
+        assert_eq!(who("stranger"), None);
+        // Bob is 70 and 65 degrees away: too far, and just close enough.
+        assert_eq!(who("next to ann"), None);
+        assert_eq!(who("taken off ann"), Some(("Bob", false)));
+
+        let nobody = resemblances(&store, &groups, &HashMap::new(), &rejected).unwrap();
+        assert!(nobody.is_empty());
+    }
+
+    /// Run with `--release -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "measures"]
+    fn resemblances_of_a_big_library() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("faces.db")).unwrap();
+        let faces: Vec<FaceRow> = (0..5000).map(|id| face(id, id as f64 * 0.07)).collect();
+        store.bulk_insert_faces(&faces).unwrap();
+        let mut links = PersonLinks {
+            face_clusters: HashMap::new(),
+            cluster_people: HashMap::new(),
+        };
+        let (mut groups, mut people) = (HashMap::new(), HashMap::<_, HashSet<i64>>::new());
+        for id in 0..5000_i64 {
+            let cluster = format!("group {id}");
+            links
+                .face_clusters
+                .insert(format!("{id}_face"), cluster.clone());
+            if id < 2000 {
+                groups.insert(cluster, HashSet::from([id]));
+            } else {
+                let person = format!("person {}", id % 80);
+                people.entry(person.clone()).or_default().insert(id);
+                links.cluster_people.insert(cluster, person);
+            }
+        }
+        store.replace_person_links(&links).unwrap();
+        refresh_averages(&store).unwrap();
+        let start = std::time::Instant::now();
+        let found = resemblances(&store, &groups, &people, &HashMap::new()).unwrap();
+        println!("{} found in {:?}", found.len(), start.elapsed());
     }
 
     #[test]

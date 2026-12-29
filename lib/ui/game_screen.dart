@@ -473,6 +473,7 @@ class _FaceTile extends StatelessWidget {
             FetchedImage(
               id: cell.shown.id,
               fetch: () => backend.groupFace(cell.shown.id),
+              fetchQuick: () => backend.quickGroupFace(cell.shown.id),
             ),
             if (cell.isMerged)
               Positioned(

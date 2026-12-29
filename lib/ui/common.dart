@@ -32,12 +32,16 @@ class FetchedImage extends StatefulWidget {
     super.key,
     required this.id,
     required this.fetch,
+    this.fetchQuick,
     this.fit = BoxFit.cover,
   });
 
   /// The picture is fetched again when this changes.
   final Object id;
   final Future<String> Function() fetch;
+
+  /// Gives something to show until the picture is there, or in place of it.
+  final Future<String> Function()? fetchQuick;
   final BoxFit fit;
 
   @override
@@ -45,12 +49,62 @@ class FetchedImage extends StatefulWidget {
 }
 
 class _FetchedImageState extends State<FetchedImage> {
-  late Future<String> _path = widget.fetch();
+  static const _pause = Duration(seconds: 10);
+  static const _mostTries = 5;
+
+  String? _path, _quick;
+  bool _failed = false;
+  int _tries = 0;
+  Timer? _again;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   @override
   void didUpdateWidget(FetchedImage old) {
     super.didUpdateWidget(old);
-    if (old.id != widget.id) _path = widget.fetch();
+    if (old.id == widget.id) return;
+    _again?.cancel();
+    _path = _quick = null;
+    _failed = false;
+    _tries = 0;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _again?.cancel();
+    super.dispose();
+  }
+
+  void _load() {
+    final id = widget.id;
+    // What is there at once is shown by the build that follows.
+    var building = true;
+    void update(VoidCallback change) {
+      if (!mounted || id != widget.id) return;
+      building ? change() : setState(change);
+    }
+
+    _tries++;
+    if (_quick == null) {
+      widget.fetchQuick?.call().then(
+        (path) => update(() => _quick = path),
+        onError: (_) {}, // The picture itself may still come.
+      );
+    }
+    widget.fetch().then(
+      (path) => update(() => _path = path),
+      onError: (_) => update(() {
+        _failed = true;
+        // Often only the connection was gone for a moment.
+        if (_tries < _mostTries) _again = Timer(_pause, _load);
+      }),
+    );
+    building = false;
   }
 
   @override
@@ -62,24 +116,22 @@ class _FetchedImageState extends State<FetchedImage> {
         child: Icon(Icons.broken_image_outlined, color: colours.outline),
       ),
     );
-    return FutureBuilder(
+    final path = _path ?? _quick;
+    if (path == null) {
+      return _failed
+          ? missing
+          : ColoredBox(color: colours.surfaceContainerHighest);
+    }
+    return Image(
       // Keyed, so that the previous picture never shows under a new face.
       key: ValueKey(widget.id),
-      future: _path,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return missing;
-        final path = snapshot.data;
-        if (path == null) {
-          return ColoredBox(color: colours.surfaceContainerHighest);
-        }
-        return Image(
-          image: imageFrom(path),
-          fit: widget.fit,
-          width: double.infinity,
-          height: double.infinity,
-          errorBuilder: (_, _, _) => missing,
-        );
-      },
+      image: imageFrom(path),
+      // The blurry one stays until the sharp one is there.
+      gaplessPlayback: true,
+      fit: widget.fit,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (_, _, _) => missing,
     );
   }
 }

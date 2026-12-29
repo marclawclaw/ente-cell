@@ -20,6 +20,7 @@ class FakeBackend implements Backend {
             id: 'g$i',
             faces: BigInt.from(40 - i),
             photos: BigInt.from(40 - i),
+            familiar: false,
           ),
       ];
 
@@ -31,6 +32,9 @@ class FakeBackend implements Backend {
   /// More faces, each seen in one picture only.
   int singles = 0;
 
+  /// How many of those look like somebody with a name.
+  int familiarSingles = 0;
+
   /// A group whose most likely person is Chen, not Alice.
   String? likeChen;
 
@@ -39,6 +43,9 @@ class FakeBackend implements Backend {
 
   /// Groups whose pictures were asked for.
   final Set<String> listed = {};
+
+  /// Whether the small downloads work.
+  bool quickFaces = true;
 
   /// Holds back every face until it completes.
   Completer<void>? faceGate;
@@ -113,8 +120,14 @@ class FakeBackend implements Backend {
         if (!sorted.contains(group.id) && group.photos.toInt() >= minPhotos)
           group,
       for (var i = 0; i < singles; i++)
-        if (!sorted.contains('single $i') && minPhotos == 1)
-          FaceGroup(id: 'single $i', faces: BigInt.one, photos: BigInt.one),
+        if (!sorted.contains('single $i') &&
+            (minPhotos == 1 || i < familiarSingles))
+          FaceGroup(
+            id: 'single $i',
+            faces: BigInt.one,
+            photos: BigInt.one,
+            familiar: i < familiarSingles,
+          ),
     ];
   }
 
@@ -137,6 +150,10 @@ class FakeBackend implements Backend {
     fetched.add(groupId);
     return faceGate?.future.then((_) => groupId) ?? SynchronousFuture(groupId);
   }
+
+  @override
+  Future<String> quickGroupFace(String groupId) =>
+      quickFaces ? SynchronousFuture('quick $groupId') : Future.error(offline);
 
   @override
   Future<String> personFace(String personId) {
@@ -254,6 +271,8 @@ class _Drawn extends ImageProvider<_Drawn> {
   bool operator ==(Object other) => other is _Drawn && other.path == path;
   @override
   int get hashCode => path.hashCode;
+  @override
+  String toString() => "Drawn('$path')";
 
   ui.Image _draw() {
     final photo = path.startsWith('photo');

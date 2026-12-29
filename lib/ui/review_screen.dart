@@ -302,14 +302,13 @@ class _ReviewScreenState extends State<ReviewScreen>
   }
 
   Widget _allSorted() {
-    final least = widget.settings.minPhotos;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
       child: Text(
-        least == 1
+        widget.settings.minPhotos == 1
             ? 'That was every face without a name.'
-            : 'That was every face seen in $least or more pictures. The home '
-                  'screen says how many others there are.',
+            : 'That was every face of this game. The home screen says how many '
+                  'others there are.',
       ),
     );
   }
@@ -412,6 +411,7 @@ class _ReviewScreenState extends State<ReviewScreen>
                   child: FetchedImage(
                     id: id,
                     fetch: () => widget.backend.groupFace(id),
+                    fetchQuick: () => widget.backend.quickGroupFace(id),
                   ),
                 ),
               ),

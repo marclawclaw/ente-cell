@@ -132,6 +132,29 @@ impl PhotoCache {
         Ok(path)
     }
 
+    /// The face as it is in the thumbnail: soon there, but blurry if it is small.
+    pub async fn quick_face(
+        &self,
+        session: &Session,
+        source: &Source,
+        face_id: &str,
+        bounds: FaceBox,
+    ) -> Result<PathBuf> {
+        let blurry = self.path(FACES, &format!("{face_id}.blurry"));
+        if touch(&blurry) {
+            return Ok(blurry);
+        }
+        let thumbnail = self.thumbnail(session, source).await?;
+        let (jpeg, side) = blocking(move || crop(&thumbnail, &bounds)).await?;
+        let path = if side >= MIN_FACE_SIDE_IN_THUMBNAIL || source.kind == MediaKind::Video {
+            self.path(FACES, face_id)
+        } else {
+            blurry
+        };
+        store(&path, &jpeg)?;
+        Ok(path)
+    }
+
     pub fn size(&self) -> u64 {
         directory_size(&self.directory)
     }

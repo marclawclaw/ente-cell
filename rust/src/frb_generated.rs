@@ -453,6 +453,7 @@ fn wire__crate__api__engine__GameEngine_group_face_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GameEngine>,
             >>::sse_decode(&mut deserializer);
             let api_group_id = <String>::sse_decode(&mut deserializer);
+            let api_quick = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::error::AppError>(
@@ -477,6 +478,7 @@ fn wire__crate__api__engine__GameEngine_group_face_impl(
                         let output_ok = crate::api::engine::GameEngine::group_face(
                             &*api_that_guard,
                             api_group_id,
+                            api_quick,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -1922,10 +1924,12 @@ impl SseDecode for crate::engine::FaceGroup {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_faces = <usize>::sse_decode(deserializer);
         let mut var_photos = <usize>::sse_decode(deserializer);
+        let mut var_familiar = <bool>::sse_decode(deserializer);
         return crate::engine::FaceGroup {
             id: var_id,
             faces: var_faces,
             photos: var_photos,
+            familiar: var_familiar,
         };
     }
 }
@@ -2555,6 +2559,7 @@ impl flutter_rust_bridge::IntoDart for crate::engine::FaceGroup {
             self.id.into_into_dart().into_dart(),
             self.faces.into_into_dart().into_dart(),
             self.photos.into_into_dart().into_dart(),
+            self.familiar.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2935,6 +2940,7 @@ impl SseEncode for crate::engine::FaceGroup {
         <String>::sse_encode(self.id, serializer);
         <usize>::sse_encode(self.faces, serializer);
         <usize>::sse_encode(self.photos, serializer);
+        <bool>::sse_encode(self.familiar, serializer);
     }
 }
 

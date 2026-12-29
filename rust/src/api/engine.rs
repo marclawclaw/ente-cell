@@ -188,9 +188,10 @@ impl GameEngine {
         read(&self.inner, move |engine| engine.people(&like_group_ids)).await
     }
 
-    /// Path of a JPEG showing the clearest face of a group.
-    pub async fn group_face(&self, group_id: String) -> AppResult<String> {
-        Ok(text(self.inner.group_face(&group_id).await?))
+    /// Path of a JPEG showing the clearest face of a group. With `quick` it may be
+    /// blurry, but does not wait for a big download.
+    pub async fn group_face(&self, group_id: String, quick: bool) -> AppResult<String> {
+        Ok(text(self.inner.group_face(&group_id, quick).await?))
     }
 
     pub async fn person_face(&self, person_id: String) -> AppResult<String> {

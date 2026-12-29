@@ -12,6 +12,7 @@ import 'package:people_game/game/clock.dart';
 import 'package:people_game/game/game.dart';
 import 'package:people_game/src/rust/account.dart';
 import 'package:people_game/src/rust/api/login.dart';
+import 'package:people_game/ui/common.dart';
 import 'package:people_game/ui/game_screen.dart';
 import 'package:people_game/ui/photo_screen.dart';
 
@@ -586,26 +587,28 @@ void main() {
   });
 
   testWidgets('says how many faces a game leaves out', (tester) async {
-    backend = FakeBackend(faces: 2)..singles = 950;
+    backend = FakeBackend(faces: 2)
+      ..singles = 953
+      ..familiarSingles = 3;
     await openApp(tester);
-    expect(find.text('2 faces to sort'), findsOneWidget);
+    expect(find.text('5 faces to sort'), findsOneWidget);
     expect(
-      find.text('950 more faces are left out, seen in only one picture each.'),
+      find.text(
+        '950 more faces are left out, seen in only one picture each and not '
+        'much like anybody you named.',
+      ),
       findsOneWidget,
     );
     await tester.tap(find.text('No limit'));
     await settle(tester);
     await tester.tap(find.text('Start game'));
     await settle(tester);
-    expect(find.text('2 left'), findsOneWidget);
-    await drag(tester, cell(0), find.byKey(const ValueKey('Ignore')));
-    expect(find.text('1 left'), findsOneWidget);
-    await drag(tester, cell(1), find.byKey(const ValueKey('Ignore')));
+    for (var left = 5; left > 0; left--) {
+      expect(find.text('$left left'), findsOneWidget);
+      await drag(tester, cell(left - 1), find.byKey(const ValueKey('Ignore')));
+    }
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining('every face seen in 2 or more pictures'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('every face of this game'), findsOneWidget);
     await tester.tap(find.byTooltip('Discard'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
@@ -613,11 +616,11 @@ void main() {
 
     await tester.tap(find.text('Include them'));
     await tester.pumpAndSettle();
-    expect(find.text('952 faces to sort'), findsOneWidget);
+    expect(find.text('955 faces to sort'), findsOneWidget);
     expect(find.textContaining('left out'), findsNothing);
     await tester.tap(find.text('No limit'));
     await settle(tester);
-    expect(find.text('932 more come up during the game'), findsOneWidget);
+    expect(find.text('935 more come up during the game'), findsOneWidget);
   });
 
   testWidgets('an unreadable login can be replaced', (tester) async {
@@ -772,5 +775,46 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('a face is blurry before it is sharp, and tried again', (
+    tester,
+  ) async {
+    Finder shows(String path) => find.byWidgetPredicate(
+      (widget) => widget is Image && '${widget.image}'.contains("'$path'"),
+    );
+    final answers = [Completer<String>(), Completer<String>()];
+    var asked = 0;
+    Future<void> open({required bool quick}) => tester.pumpWidget(
+      MaterialApp(
+        home: FetchedImage(
+          key: UniqueKey(),
+          id: 'g1',
+          fetch: () => answers[asked++].future,
+          fetchQuick: () =>
+              quick ? Future.value('blurry') : Future.error(offline),
+        ),
+      ),
+    );
+
+    await open(quick: true);
+    await tester.pump();
+    expect(shows('blurry'), findsOneWidget);
+    answers[0].complete('sharp');
+    await tester.pump();
+    await tester.pump();
+    expect(shows('sharp'), findsOneWidget);
+
+    answers[0] = Completer();
+    asked = 0;
+    await open(quick: false);
+    answers[0].completeError(offline);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+    answers[1].complete('late');
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(shows('late'), findsOneWidget);
   });
 }

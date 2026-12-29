@@ -171,7 +171,8 @@ fn sorting_faces_end_to_end() -> TestResult {
         assert_eq!(shared.faces.len(), 2);
 
         // The fixture's thumbnail is not a picture, so this uses the original.
-        let face = phone.group_face(ids[0]).await?;
+        assert!(phone.group_face(ids[0], true).await.is_err());
+        let face = phone.group_face(ids[0], false).await?;
         assert!(image::open(face)?.width() > 0);
         let photo = image::open(phone.photo(both).await?)?;
         assert_eq!((photo.width(), photo.height()), (800, 600));
@@ -262,6 +263,12 @@ fn sorting_faces_end_to_end() -> TestResult {
         };
         assert_eq!(order(&[])?, ["Bob", "Ann"]);
         assert_eq!(order(std::slice::from_ref(&like_ann))?, ["Ann", "Bob"]);
+        // It comes before the other faces, however few its pictures.
+        let deck = phone.groups(1)?;
+        assert_eq!(deck[0].id, like_ann);
+        assert!(deck[0].familiar && !deck[1].familiar);
+        assert!(deck[1].photos > deck[0].photos);
+        assert_eq!(phone.groups(100)?.len(), 1);
         // A device that only knows Ann and Bob from the server agrees.
         let laptop = device(&endpoint, &account, &home.path().join("laptop")).await?;
         laptop.sync(|_, _, _| {}).await?;
@@ -340,7 +347,7 @@ fn recognising_faces_on_the_device() -> TestResult {
             println!("{:?}", photo.faces);
             assert_eq!(photo.faces.len(), 1);
         }
-        assert!(phone.group_face(&groups[0].id).await?.exists());
+        assert!(phone.group_face(&groups[0].id, false).await?.exists());
 
         // Another device gets the result without doing the work again.
         let tablet = device(&endpoint, &account, &home.path().join("tablet")).await?;

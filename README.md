@@ -18,7 +18,8 @@ This is an independent app. It is not made, endorsed or supported by Ente.
    that your Ente apps have already made. If pictures are missing face data, this
    app can look for faces itself, on your device.
 2. Pick 2 minutes, 5 minutes or no limit. Once the pictures are ready, Start game
-   goes green. Tap it to see a grid of unnamed faces.
+   goes green. Tap it to see a grid of unnamed faces. Those that look like the
+   people you have named come first, person by person.
 3. Sort them:
    - **Tap** a face to see its pictures, with the face circled, the date and the
      album. Pinch to zoom, swipe for the next one, tap to go back.

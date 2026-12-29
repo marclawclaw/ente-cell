@@ -114,6 +114,7 @@ abstract class PeopleGameRustApi extends BaseApi {
   Future<String> crateApiEngineGameEngineGroupFace({
     required GameEngine that,
     required String groupId,
+    required bool quick,
   });
 
   Future<List<Photo>> crateApiEngineGameEngineGroupPhotos({
@@ -464,6 +465,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
   Future<String> crateApiEngineGameEngineGroupFace({
     required GameEngine that,
     required String groupId,
+    required bool quick,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -474,6 +476,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
             serializer,
           );
           sse_encode_String(groupId, serializer);
+          sse_encode_bool(quick, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -486,7 +489,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
           decodeErrorData: sse_decode_app_error,
         ),
         constMeta: kCrateApiEngineGameEngineGroupFaceConstMeta,
-        argValues: [that, groupId],
+        argValues: [that, groupId, quick],
         apiImpl: this,
       ),
     );
@@ -495,7 +498,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
   TaskConstMeta get kCrateApiEngineGameEngineGroupFaceConstMeta =>
       const TaskConstMeta(
         debugName: "GameEngine_group_face",
-        argNames: ["that", "groupId"],
+        argNames: ["that", "groupId", "quick"],
       );
 
   @override
@@ -1506,12 +1509,13 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
   FaceGroup dco_decode_face_group(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return FaceGroup(
       id: dco_decode_String(arr[0]),
       faces: dco_decode_usize(arr[1]),
       photos: dco_decode_usize(arr[2]),
+      familiar: dco_decode_bool(arr[3]),
     );
   }
 
@@ -1969,7 +1973,13 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
     var var_id = sse_decode_String(deserializer);
     var var_faces = sse_decode_usize(deserializer);
     var var_photos = sse_decode_usize(deserializer);
-    return FaceGroup(id: var_id, faces: var_faces, photos: var_photos);
+    var var_familiar = sse_decode_bool(deserializer);
+    return FaceGroup(
+      id: var_id,
+      faces: var_faces,
+      photos: var_photos,
+      familiar: var_familiar,
+    );
   }
 
   @protected
@@ -2502,6 +2512,7 @@ class PeopleGameRustApiImpl extends PeopleGameRustApiImplPlatform
     sse_encode_String(self.id, serializer);
     sse_encode_usize(self.faces, serializer);
     sse_encode_usize(self.photos, serializer);
+    sse_encode_bool(self.familiar, serializer);
   }
 
   @protected
@@ -2804,11 +2815,14 @@ class GameEngineImpl extends RustOpaque implements GameEngine {
   Future<void> giveConsent() => PeopleGameRust.instance.api
       .crateApiEngineGameEngineGiveConsent(that: this);
 
-  /// Path of a JPEG showing the clearest face of a group.
-  Future<String> groupFace({required String groupId}) => PeopleGameRust
-      .instance
-      .api
-      .crateApiEngineGameEngineGroupFace(that: this, groupId: groupId);
+  /// Path of a JPEG showing the clearest face of a group. With `quick` it may be
+  /// blurry, but does not wait for a big download.
+  Future<String> groupFace({required String groupId, required bool quick}) =>
+      PeopleGameRust.instance.api.crateApiEngineGameEngineGroupFace(
+        that: this,
+        groupId: groupId,
+        quick: quick,
+      );
 
   Future<List<Photo>> groupPhotos({required List<String> groupIds}) =>
       PeopleGameRust.instance.api.crateApiEngineGameEngineGroupPhotos(

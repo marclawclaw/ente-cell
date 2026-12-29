@@ -30,8 +30,9 @@ abstract class GameEngine implements RustOpaqueInterface {
 
   Future<void> giveConsent();
 
-  /// Path of a JPEG showing the clearest face of a group.
-  Future<String> groupFace({required String groupId});
+  /// Path of a JPEG showing the clearest face of a group. With `quick` it may be
+  /// blurry, but does not wait for a big download.
+  Future<String> groupFace({required String groupId, required bool quick});
 
   Future<List<Photo>> groupPhotos({required List<String> groupIds});
 
