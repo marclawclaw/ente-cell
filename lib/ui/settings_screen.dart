@@ -149,8 +149,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: const Text('Group faces again'),
               subtitle: const Text(
                 'Sorts the faces without a name into groups from scratch. '
-                'Try it if one person comes up many times, or if a group mixes '
-                'people. Those you named or ignored stay as they are.',
+                'After new pictures were added, this can join groups that are '
+                'the same person. Those you named or ignored stay as they are.',
               ),
               trailing: TextButton(
                 onPressed: processing.isBusy
